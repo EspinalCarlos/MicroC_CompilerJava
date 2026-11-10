@@ -1,0 +1,51 @@
+# Compilador Micro-C
+
+Base del proyecto de Compiladores II para implementar Micro-C con Java 21, Maven y ANTLR 4.
+
+## Estado actual
+
+Los pasos de infraestructura y análisis léxico están completos:
+
+- proyecto Maven importable en IntelliJ IDEA;
+- generación de fuentes ANTLR configurada;
+- interfaz de línea de comandos;
+- posiciones y rangos de código fuente;
+- diagnósticos léxicos, sintácticos, semánticos y de entrada/salida;
+- detención en el primer error;
+- tipos base de Micro-C;
+- lexer de Micro-C implementado con ANTLR;
+- validación de identificadores, enteros, caracteres, strings y comentarios;
+- pruebas automatizadas con JUnit 5.
+
+La parte sintáctica sigue siendo mínima y solo acepta un archivo vacío. El parser completo
+pertenece al siguiente paso del proyecto.
+
+## Abrir en IntelliJ IDEA
+
+1. Abrir la carpeta del repositorio.
+2. Seleccionar `pom.xml` cuando IntelliJ pregunte si debe importarlo como proyecto Maven.
+3. Usar un JDK 21 o posterior. El proyecto compila con compatibilidad de Java 21.
+4. Esperar a que Maven descargue ANTLR y JUnit.
+5. Ejecutar la tarea Maven `test`.
+
+## Comandos
+
+```text
+mvn clean test
+mvn exec:java -Dexec.args="ruta/al/programa.mc"
+```
+
+El formato de los errores es:
+
+```text
+archivo.mc:linea:columna: error[categoria]: descripcion
+```
+
+## Convenciones
+
+- El código de producción está en `src/main/java`.
+- La gramática está en `src/main/antlr4`.
+- Las pruebas están en `src/test/java`.
+- Las fuentes generadas por ANTLR se escriben en `target/generated-sources/antlr4` y no se versionan.
+- Las columnas que recibe ANTLR son de base cero; los mensajes del compilador las convierten a base uno.
+
