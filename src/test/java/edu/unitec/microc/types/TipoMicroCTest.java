@@ -5,13 +5,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class MicroCTypeTest {
+class TipoMicroCTest {
     @Test
     void voidIsNotAValueType() {
-        assertFalse(MicroCType.VOID.isValueType());
-        assertTrue(MicroCType.INT.isValueType());
-        assertTrue(MicroCType.CHAR.isValueType());
-        assertTrue(MicroCType.CHAR_POINTER.isValueType());
+        assertFalse(TipoMicroC.VOID.isValueType());
+        assertTrue(TipoMicroC.INT.isValueType());
+        assertTrue(TipoMicroC.CHAR.isValueType());
+        assertTrue(TipoMicroC.CHAR_POINTER.isValueType());
     }
 }
 

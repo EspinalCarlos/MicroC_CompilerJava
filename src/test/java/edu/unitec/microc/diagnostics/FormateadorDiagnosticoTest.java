@@ -4,17 +4,17 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-class DiagnosticFormatterTest {
+class FormateadorDiagnosticoTest {
     @Test
     void includesSourceLineColumnKindAndDescription() {
-        Diagnostic diagnostic = new Diagnostic(
-                DiagnosticKind.SEMANTIC,
-                SourceSpan.point("programa.mc", new SourcePosition(4, 7, 22)),
+        Diagnostico diagnostico = new Diagnostico(
+                ClaseDiagnostico.SEMANTIC,
+                RangoFuente.point("programa.mc", new PosicionFuente(4, 7, 22)),
                 "identificador no declarado");
 
         assertEquals(
                 "programa.mc:4:7: error[semántico]: identificador no declarado",
-                DiagnosticFormatter.format(diagnostic));
+                FormateadorDiagnostico.format(diagnostico));
     }
 }
 

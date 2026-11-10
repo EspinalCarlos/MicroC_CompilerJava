@@ -19,7 +19,9 @@ Los pasos de infraestructura, análisis léxico, parser y AST están completos:
 - AST con posiciones de fuente para las siguientes fases;
 - pruebas automatizadas con JUnit 5.
 
-El análisis semántico, la tabla de símbolos y la generación de código siguen pendientes.
+La tabla de símbolos ya registra declaraciones y resuelve referencias con ámbitos enlazados.
+El chequeo completo de tipos y la generación de código siguen pendientes.
+Las decisiones y los chequeos de esta etapa están en [docs/tabla-simbolos.md](docs/tabla-simbolos.md).
 
 La comparación con el material de clase está en [docs/revision-clase.md](docs/revision-clase.md).
 

@@ -1,21 +1,21 @@
 package edu.unitec.microc.antlr;
 
-import edu.unitec.microc.diagnostics.CompilationException;
-import edu.unitec.microc.diagnostics.Diagnostic;
-import edu.unitec.microc.diagnostics.DiagnosticKind;
-import edu.unitec.microc.diagnostics.SourcePosition;
-import edu.unitec.microc.diagnostics.SourceSpan;
+import edu.unitec.microc.diagnostics.ExcepcionCompilacion;
+import edu.unitec.microc.diagnostics.Diagnostico;
+import edu.unitec.microc.diagnostics.ClaseDiagnostico;
+import edu.unitec.microc.diagnostics.PosicionFuente;
+import edu.unitec.microc.diagnostics.RangoFuente;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.Token;
 
 import java.math.BigInteger;
 
-public final class ValidatingMicroCLexer extends MicroCLexer {
-    private static final BigInteger MAX_DECIMAL_MAGNITUDE = BigInteger.valueOf(32_768);
-    private static final BigInteger MAX_HEXADECIMAL_VALUE = BigInteger.valueOf(65_535);
+public final class AnalizadorLexicoValidado extends MicroCLexer {
+    private static final BigInteger MAXIMA_MAGNITUD_DECIMAL = BigInteger.valueOf(32_768);
+    private static final BigInteger MAXIMO_VALOR_HEXADECIMAL = BigInteger.valueOf(65_535);
 
-    public ValidatingMicroCLexer(CharStream input) {
-        super(input);
+    public AnalizadorLexicoValidado(CharStream entrada) {
+        super(entrada);
     }
 
     @Override
@@ -44,40 +44,40 @@ public final class ValidatingMicroCLexer extends MicroCLexer {
     }
 
     private void validateInteger() {
-        String text = getText();
-        boolean hexadecimal = text.startsWith("0x") || text.startsWith("0X");
-        BigInteger value = new BigInteger(hexadecimal ? text.substring(2) : text, hexadecimal ? 16 : 10);
-        BigInteger limit = hexadecimal ? MAX_HEXADECIMAL_VALUE : MAX_DECIMAL_MAGNITUDE;
-        if (value.compareTo(limit) > 0) {
+        String texto = getText();
+        boolean hexadecimal = texto.startsWith("0x") || texto.startsWith("0X");
+        BigInteger valor = new BigInteger(hexadecimal ? texto.substring(2) : texto, hexadecimal ? 16 : 10);
+        BigInteger limite = hexadecimal ? MAXIMO_VALOR_HEXADECIMAL : MAXIMA_MAGNITUD_DECIMAL;
+        if (valor.compareTo(limite) > 0) {
             lexicalError("la constante numerica esta fuera del rango de 16 bits");
         }
     }
 
     private void validateCharacter() {
-        int value = getText().codePointAt(1);
-        if (value < 32 || value > 255) {
+        int valor = getText().codePointAt(1);
+        if (valor < 32 || valor > 255) {
             lexicalError("la constante de caracter debe usar un ASCII imprimible");
         }
     }
 
-    private void lexicalError(String message) {
-        SourcePosition position = new SourcePosition(
+    private void lexicalError(String mensaje) {
+        PosicionFuente posicion = new PosicionFuente(
                 _tokenStartLine,
                 _tokenStartCharPositionInLine + 1,
                 Math.max(0, _tokenStartCharIndex));
-        Diagnostic diagnostic = new Diagnostic(
-                DiagnosticKind.LEXICAL,
-                SourceSpan.point(getInputStream().getSourceName(), position),
-                message);
-        throw new CompilationException(diagnostic);
+        Diagnostico diagnostico = new Diagnostico(
+                ClaseDiagnostico.LEXICAL,
+                RangoFuente.point(getInputStream().getSourceName(), posicion),
+                mensaje);
+        throw new ExcepcionCompilacion(diagnostico);
     }
 
-    private String printable(String text) {
-        return switch (text) {
+    private String printable(String texto) {
+        return switch (texto) {
             case "\r" -> "\\r";
             case "\n" -> "\\n";
             case "\t" -> "\\t";
-            default -> "'" + text + "'";
+            default -> "'" + texto + "'";
         };
     }
 }

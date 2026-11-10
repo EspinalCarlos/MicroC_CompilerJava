@@ -1,8 +1,8 @@
 package edu.unitec.microc.antlr;
 
-import edu.unitec.microc.diagnostics.CompilationException;
-import edu.unitec.microc.diagnostics.DiagnosticKind;
-import edu.unitec.microc.diagnostics.ThrowingErrorListener;
+import edu.unitec.microc.diagnostics.ExcepcionCompilacion;
+import edu.unitec.microc.diagnostics.ClaseDiagnostico;
+import edu.unitec.microc.diagnostics.EscuchaErrores;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
@@ -13,7 +13,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-class MicroCLexerTest {
+class AnalizadorLexicoTest {
     @Test
     void recognizesKeywordsAndKeepsCaseSensitivity() {
         assertTypes(
@@ -61,10 +61,10 @@ class MicroCLexerTest {
 
     @Test
     void rejectsIdentifiersLongerThanTwelveCharacters() {
-        CompilationException exception = assertLexicalError("identificador13");
+        ExcepcionCompilacion excepcion = assertLexicalError("identificador13");
 
-        assertEquals(1, exception.diagnostic().span().start().line());
-        assertEquals(1, exception.diagnostic().span().start().column());
+        assertEquals(1, excepcion.diagnostico().rango().inicio().linea());
+        assertEquals(1, excepcion.diagnostico().rango().inicio().columna());
     }
 
     @Test
@@ -93,14 +93,14 @@ class MicroCLexerTest {
 
     @Test
     void recognizesCharactersAndStringsWithAllowedEscapes() {
-        String source = "'A' 'ñ' "
+        String fuente = "'A' 'ñ' "
                 + "\"hola\\n\" "
                 + "\"\\\"\" "
                 + "\"\\\\\" "
                 + "\"/* esto sigue siendo un string */\"";
 
         assertTypes(
-                source,
+                fuente,
                 MicroCLexer.CHAR_CONSTANT,
                 MicroCLexer.CHAR_CONSTANT,
                 MicroCLexer.STRING_CONSTANT,
@@ -126,19 +126,19 @@ class MicroCLexerTest {
 
     @Test
     void ignoresCommentsAndStopsAtTheFirstClosingDelimiter() {
-        List<Token> tokens = lex("/* comentario\n /* interno */ int");
+        List<Token> listaTokens = lex("/* comentario\n /* interno */ int");
 
-        assertEquals(1, tokens.size());
-        assertEquals(MicroCLexer.INT, tokens.getFirst().getType());
-        assertEquals(2, tokens.getFirst().getLine());
+        assertEquals(1, listaTokens.size());
+        assertEquals(MicroCLexer.INT, listaTokens.getFirst().getType());
+        assertEquals(2, listaTokens.getFirst().getLine());
     }
 
     @Test
     void rejectsUnclosedComments() {
-        CompilationException exception = assertLexicalError("\n  /* comentario");
+        ExcepcionCompilacion excepcion = assertLexicalError("\n  /* comentario");
 
-        assertEquals(2, exception.diagnostic().span().start().line());
-        assertEquals(3, exception.diagnostic().span().start().column());
+        assertEquals(2, excepcion.diagnostico().rango().inicio().linea());
+        assertEquals(3, excepcion.diagnostico().rango().inicio().columna());
     }
 
     @Test
@@ -147,25 +147,25 @@ class MicroCLexerTest {
         assertLexicalError("&");
     }
 
-    private void assertTypes(String source, int... expectedTypes) {
-        List<Integer> actualTypes = lex(source).stream().map(Token::getType).toList();
-        List<Integer> expected = java.util.Arrays.stream(expectedTypes).boxed().toList();
-        assertEquals(expected, actualTypes);
+    private void assertTypes(String fuente, int... tiposEsperados) {
+        List<Integer> actualTypes = lex(fuente).stream().map(Token::getType).toList();
+        List<Integer> esperado = java.util.Arrays.stream(tiposEsperados).boxed().toList();
+        assertEquals(esperado, actualTypes);
     }
 
-    private CompilationException assertLexicalError(String source) {
-        CompilationException exception = assertThrows(CompilationException.class, () -> lex(source));
-        assertEquals(DiagnosticKind.LEXICAL, exception.diagnostic().kind());
-        return exception;
+    private ExcepcionCompilacion assertLexicalError(String fuente) {
+        ExcepcionCompilacion excepcion = assertThrows(ExcepcionCompilacion.class, () -> lex(fuente));
+        assertEquals(ClaseDiagnostico.LEXICAL, excepcion.diagnostico().clase());
+        return excepcion;
     }
 
-    private List<Token> lex(String source) {
-        ValidatingMicroCLexer lexer = new ValidatingMicroCLexer(CharStreams.fromString(source, "prueba.mc"));
-        lexer.removeErrorListeners();
-        lexer.addErrorListener(new ThrowingErrorListener("prueba.mc", DiagnosticKind.LEXICAL));
-        CommonTokenStream tokens = new CommonTokenStream(lexer);
-        tokens.fill();
-        return tokens.getTokens().stream().filter(token -> token.getType() != Token.EOF).toList();
+    private List<Token> lex(String fuente) {
+        AnalizadorLexicoValidado analizadorLexico = new AnalizadorLexicoValidado(CharStreams.fromString(fuente, "prueba.mc"));
+        analizadorLexico.removeErrorListeners();
+        analizadorLexico.addErrorListener(new EscuchaErrores("prueba.mc", ClaseDiagnostico.LEXICAL));
+        CommonTokenStream listaTokens = new CommonTokenStream(analizadorLexico);
+        listaTokens.fill();
+        return listaTokens.getTokens().stream().filter(token -> token.getType() != Token.EOF).toList();
     }
 }
 

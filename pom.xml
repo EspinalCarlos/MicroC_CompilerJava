@@ -68,7 +68,7 @@
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.5.0</version>
                 <configuration>
-                    <mainClass>edu.unitec.microc.cli.MicroC</mainClass>
+                    <mainClass>edu.unitec.microc.cli.AplicacionMicroC</mainClass>
                 </configuration>
             </plugin>
         </plugins>
