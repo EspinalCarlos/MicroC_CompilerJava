@@ -3,6 +3,7 @@ package edu.unitec.microc.diagnostics;
 import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.RecognitionException;
 import org.antlr.v4.runtime.Recognizer;
+import org.antlr.v4.runtime.Token;
 
 import java.util.Objects;
 
@@ -23,7 +24,9 @@ public final class ThrowingErrorListener extends BaseErrorListener {
             int charPositionInLine,
             String message,
             RecognitionException exception) {
-        SourcePosition position = new SourcePosition(line, charPositionInLine + 1, 0);
+        int offset = offendingSymbol instanceof Token token
+                ? Math.max(0, token.getStartIndex()) : Math.max(0, recognizer.getInputStream().index());
+        SourcePosition position = new SourcePosition(line, charPositionInLine + 1, offset);
         Diagnostic diagnostic = new Diagnostic(
                 kind,
                 SourceSpan.point(sourceName, position),

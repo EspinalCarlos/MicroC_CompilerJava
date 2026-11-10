@@ -1,9 +1,62 @@
 grammar MicroC;
 
-// el parser sigue pendiente, por ahora solo dejamos la entrada vacia
 compilationUnit
-    : EOF
+    : externalDeclaration+ EOF
     ;
+
+externalDeclaration
+    : functionHeader functionBody          # functionDefinition
+    | functionHeader SEMICOLON              # functionPrototype
+    | variableDeclaration                   # globalVariable
+    ;
+
+functionHeader
+    : returnType IDENTIFIER LEFT_PAREN parameters RIGHT_PAREN
+    ;
+
+returnType : type | VOID;
+type : INT | CHAR;
+parameters : VOID | parameter (COMMA parameter)* (COMMA ELLIPSIS)?;
+parameter : type STAR? IDENTIFIER;
+
+functionBody : LEFT_BRACE variableDeclaration* statement+ RIGHT_BRACE;
+variableDeclaration : type IDENTIFIER (COMMA IDENTIFIER)* SEMICOLON;
+
+statement
+    : expression SEMICOLON                                      # expressionStatement
+    | RETURN expression? SEMICOLON                              # returnStatement
+    | WHILE LEFT_PAREN expression RIGHT_PAREN statement          # whileStatement
+    | IF LEFT_PAREN expression RIGHT_PAREN statement (ELSE statement)? # ifStatement
+    | LEFT_BRACE statement+ RIGHT_BRACE                          # blockStatement
+    | BREAK SEMICOLON                                            # breakStatement
+    | CONTINUE SEMICOLON                                         # continueStatement
+    ;
+
+expression
+    : equalityExpression (ASSIGN equalityExpression)?
+    ;
+equalityExpression
+    : relationalExpression ((EQUAL | NOT_EQUAL) relationalExpression)?
+    ;
+relationalExpression
+    : additiveExpression ((LESS | LESS_EQUAL | GREATER | GREATER_EQUAL) additiveExpression)?
+    ;
+additiveExpression
+    : multiplicativeExpression ((PLUS | MINUS) multiplicativeExpression)*
+    ;
+multiplicativeExpression
+    : factor ((STAR | SLASH) factor)*
+    ;
+factor
+    : (PLUS | MINUS) factor                         # unaryFactor
+    | LEFT_PAREN expression RIGHT_PAREN             # groupedFactor
+    | IDENTIFIER LEFT_PAREN arguments? RIGHT_PAREN  # callFactor
+    | IDENTIFIER                                  # nameFactor
+    | INTEGER_CONSTANT                            # integerFactor
+    | CHAR_CONSTANT                               # characterFactor
+    | STRING_CONSTANT                             # stringFactor
+    ;
+arguments : expression (COMMA expression)*;
 
 INT      : 'int';
 CHAR     : 'char';

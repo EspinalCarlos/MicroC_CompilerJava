@@ -2,6 +2,7 @@ package edu.unitec.microc.compiler;
 
 import edu.unitec.microc.antlr.MicroCParser;
 import edu.unitec.microc.antlr.ValidatingMicroCLexer;
+import edu.unitec.microc.ast.AstBuilder;
 import edu.unitec.microc.diagnostics.DiagnosticKind;
 import edu.unitec.microc.diagnostics.ThrowingErrorListener;
 import org.antlr.v4.runtime.CharStreams;
@@ -22,11 +23,11 @@ public final class MicroCCompiler {
         MicroCParser parser = new MicroCParser(tokens);
         parser.removeErrorListeners();
         parser.addErrorListener(new ThrowingErrorListener(sourceName, DiagnosticKind.SYNTACTIC));
-        parser.compilationUnit();
+        var tree = parser.compilationUnit();
 
         tokens.fill();
         int tokenCountWithoutEof = Math.max(0, tokens.size() - 1);
-        return new CompilationResult(sourceName, tokenCountWithoutEof);
+        return new CompilationResult(sourceName, tokenCountWithoutEof, new AstBuilder(sourceName).visitCompilationUnit(tree));
     }
 }
 

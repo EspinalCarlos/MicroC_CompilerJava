@@ -4,7 +4,7 @@ Base del proyecto de Compiladores II para implementar Micro-C con Java 21, Maven
 
 ## Estado actual
 
-Los pasos de infraestructura y análisis léxico están completos:
+Los pasos de infraestructura, análisis léxico, parser y AST están completos:
 
 - proyecto Maven importable en IntelliJ IDEA;
 - generación de fuentes ANTLR configurada;
@@ -15,10 +15,13 @@ Los pasos de infraestructura y análisis léxico están completos:
 - tipos base de Micro-C;
 - lexer de Micro-C implementado con ANTLR;
 - validación de identificadores, enteros, caracteres, strings y comentarios;
+- parser de declaraciones, funciones, statements y expresiones de Micro-C;
+- AST con posiciones de fuente para las siguientes fases;
 - pruebas automatizadas con JUnit 5.
 
-La parte sintáctica sigue siendo mínima y solo acepta un archivo vacío. El parser completo
-pertenece al siguiente paso del proyecto.
+El análisis semántico, la tabla de símbolos y la generación de código siguen pendientes.
+
+La comparación con el material de clase está en [docs/revision-clase.md](docs/revision-clase.md).
 
 ## Abrir en IntelliJ IDEA
 

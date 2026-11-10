@@ -1,6 +1,7 @@
 .idea/
 out/
 target/
+docs/
 *.iml
 *.class
 *.log
