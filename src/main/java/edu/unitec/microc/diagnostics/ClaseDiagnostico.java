@@ -4,6 +4,7 @@ public enum ClaseDiagnostico {
     LEXICAL("léxico"),
     SYNTACTIC("sintáctico"),
     SEMANTIC("semántico"),
+    LLVM("LLVM"),
     IO("entrada/salida"),
     INTERNAL("interno");
 

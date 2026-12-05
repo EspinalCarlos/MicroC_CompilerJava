@@ -243,7 +243,8 @@ public final class GeneradorLlvm {
         private String llamada(Llamada llamada) {
             var funcion = (SimboloFuncion) tabla.bindingOf(llamada);
             if (!funcion.definida() && TablaSimbolos.esFuncionRuntime(funcion.nombre())) {
-                throw new UnsupportedOperationException("la biblioteca de " + funcion.nombre() + " queda para la etapa de entrada y salida");
+                throw new ExcepcionGeneracionLlvm(llamada.rango(),
+                        "la biblioteca de " + funcion.nombre() + " queda para la etapa de entrada y salida");
             }
             var argumentos = new ArrayList<String>();
             for (int indice = 0; indice < llamada.argumentos().size(); indice++) {
