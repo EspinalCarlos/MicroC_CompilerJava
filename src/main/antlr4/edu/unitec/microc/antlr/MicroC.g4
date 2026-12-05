@@ -5,7 +5,7 @@ compilationUnit
     ;
 
 externalDeclaration
-    : functionHeader functionBody          # functionDefinition
+    : returnType IDENTIFIER LEFT_PAREN definitionParameters RIGHT_PAREN functionBody # functionDefinition
     | functionHeader SEMICOLON              # functionPrototype
     | variableDeclaration                   # globalVariable
     ;
@@ -17,7 +17,9 @@ functionHeader
 returnType : type | VOID;
 type : INT | CHAR;
 parameters : VOID | parameter (COMMA parameter)* (COMMA ELLIPSIS)?;
-parameter : type STAR? IDENTIFIER;
+parameter : scalarParameter | CHAR STAR IDENTIFIER;
+definitionParameters : VOID | scalarParameter (COMMA scalarParameter)*;
+scalarParameter : type IDENTIFIER;
 
 functionBody : LEFT_BRACE variableDeclaration* statement+ RIGHT_BRACE;
 variableDeclaration : type IDENTIFIER (COMMA IDENTIFIER)* SEMICOLON;
@@ -26,6 +28,7 @@ statement
     : expression SEMICOLON                                      # expressionStatement
     | RETURN expression? SEMICOLON                              # returnStatement
     | WHILE LEFT_PAREN expression RIGHT_PAREN statement          # whileStatement
+    | REPEAT statement UNTIL LEFT_PAREN expression RIGHT_PAREN SEMICOLON # repeatStatement
     | IF LEFT_PAREN expression RIGHT_PAREN statement (ELSE statement)? # ifStatement
     | LEFT_BRACE statement+ RIGHT_BRACE                          # blockStatement
     | BREAK SEMICOLON                                            # breakStatement
@@ -64,6 +67,8 @@ VOID     : 'void';
 IF       : 'if';
 ELSE     : 'else';
 WHILE    : 'while';
+REPEAT   : 'repeat';
+UNTIL    : 'until';
 RETURN   : 'return';
 BREAK    : 'break';
 CONTINUE : 'continue';

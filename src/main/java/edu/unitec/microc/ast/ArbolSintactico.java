@@ -39,11 +39,12 @@ public final class ArbolSintactico {
     }
 
     public sealed interface Sentencia extends Nodo
-            permits SentenciaExpresion, Retorno, Mientras, Condicional, Bloque, Interrupcion, Continuacion {}
+            permits SentenciaExpresion, Retorno, Mientras, RepetirHasta, Condicional, Bloque, Interrupcion, Continuacion {}
 
     public record SentenciaExpresion(Expresion expresion, RangoFuente rango) implements Sentencia {}
     public record Retorno(Expresion valor, RangoFuente rango) implements Sentencia {}
     public record Mientras(Expresion condicion, Sentencia cuerpo, RangoFuente rango) implements Sentencia {}
+    public record RepetirHasta(Sentencia cuerpo, Expresion condicion, RangoFuente rango) implements Sentencia {}
     public record Condicional(Expresion condicion, Sentencia ramaEntonces, Sentencia ramaSino,
                      RangoFuente rango) implements Sentencia {}
     public record Bloque(List<Sentencia> sentencias, RangoFuente rango) implements Sentencia {

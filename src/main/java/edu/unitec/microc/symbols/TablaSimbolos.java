@@ -10,15 +10,24 @@ public final class TablaSimbolos {
     private final Map<ArbolSintactico.Nodo, Ambito> ambitos = new IdentityHashMap<>();
     private final Map<ArbolSintactico.Expresion, Simbolo> referencias = new IdentityHashMap<>();
     private final Map<String, SimboloFuncion> funcionesRuntime = new HashMap<>();
+    private final ExcepcionCompilacion errorResolucion;
 
     public TablaSimbolos(ArbolSintactico.Programa programa) {
         Objects.requireNonNull(programa, "programa");
         ambitos.put(programa, global);
-        for (ArbolSintactico.Declaracion declaracion : programa.declaraciones()) {
-            if (declaracion instanceof ArbolSintactico.Variables variables) variables(variables, global);
-            else funcion((ArbolSintactico.Funcion) declaracion);
+        ExcepcionCompilacion error = null;
+        try {
+            for (ArbolSintactico.Declaracion declaracion : programa.declaraciones()) {
+                if (declaracion instanceof ArbolSintactico.Variables variables) variables(variables, global);
+                else funcion((ArbolSintactico.Funcion) declaracion);
+            }
+        } catch (ExcepcionCompilacion excepcion) {
+            error = excepcion;
         }
+        errorResolucion = error;
     }
+
+    public ExcepcionCompilacion errorResolucion() { return errorResolucion; }
 
     public Ambito global() { return global; }
     public Ambito scopeOf(ArbolSintactico.Nodo nodo) { return ambitos.get(nodo); }
@@ -84,6 +93,9 @@ public final class TablaSimbolos {
         } else if (sentencia instanceof ArbolSintactico.Mientras ciclo) {
             expresion(ciclo.condicion(), ambito);
             sentencia(ciclo.cuerpo(), ambito);
+        } else if (sentencia instanceof ArbolSintactico.RepetirHasta ciclo) {
+            sentencia(ciclo.cuerpo(), ambito);
+            expresion(ciclo.condicion(), ambito);
         } else if (sentencia instanceof ArbolSintactico.Condicional condicional) {
             expresion(condicional.condicion(), ambito);
             sentencia(condicional.ramaEntonces(), ambito);

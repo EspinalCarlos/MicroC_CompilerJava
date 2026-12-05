@@ -20,6 +20,7 @@ public final class AnalizadorSemantico {
     public void analizar(Programa programa) {
         boolean tieneMain = false;
         for (Declaracion declaracion : programa.declaraciones()) {
+            revisarLimiteResolucion(declaracion);
             if (!(declaracion instanceof Funcion funcion) || !funcion.isDefinition()) continue;
             SimboloFuncion simbolo = (SimboloFuncion) simbolos.global().resolveLocal(funcion.nombre());
             if (funcion.nombre().equals("main")) {
@@ -29,16 +30,19 @@ public final class AnalizadorSemantico {
                 tieneMain = true;
             }
             for (Sentencia sentencia : funcion.cuerpo().sentencias()) {
-                revisarSentencia(sentencia, simbolo.tipo(), false);
+                revisarSentencia(sentencia, simbolo.tipo(), false, false);
             }
         }
+        if (simbolos.errorResolucion() != null) throw simbolos.errorResolucion();
         if (!tieneMain) throw error(programa, "el programa debe definir main sin parametros");
     }
 
-    private void revisarSentencia(Sentencia sentencia, TipoMicroC retornoEsperado, boolean enCiclo) {
+    private void revisarSentencia(Sentencia sentencia, TipoMicroC retornoEsperado,
+                                   boolean enCiclo, boolean enBloqueDeCiclo) {
+        revisarLimiteResolucion(sentencia);
         switch (sentencia) {
             case Bloque bloque -> {
-                for (Sentencia hija : bloque.sentencias()) revisarSentencia(hija, retornoEsperado, enCiclo);
+                for (Sentencia hija : bloque.sentencias()) revisarSentencia(hija, retornoEsperado, enCiclo, enCiclo);
             }
             case SentenciaExpresion instruccion -> tipo(instruccion.expresion());
             case Retorno retorno -> {
@@ -48,18 +52,24 @@ public final class AnalizadorSemantico {
             }
             case Mientras ciclo -> {
                 revisarCondicion(ciclo.condicion());
-                revisarSentencia(ciclo.cuerpo(), retornoEsperado, true);
+                revisarSentencia(ciclo.cuerpo(), retornoEsperado, true, enBloqueDeCiclo);
+            }
+            case RepetirHasta ciclo -> {
+                revisarSentencia(ciclo.cuerpo(), retornoEsperado, true, enBloqueDeCiclo);
+                revisarCondicion(ciclo.condicion());
             }
             case Condicional condicional -> {
                 revisarCondicion(condicional.condicion());
-                revisarSentencia(condicional.ramaEntonces(), retornoEsperado, enCiclo);
-                if (condicional.ramaSino() != null) revisarSentencia(condicional.ramaSino(), retornoEsperado, enCiclo);
+                revisarSentencia(condicional.ramaEntonces(), retornoEsperado, enCiclo, enBloqueDeCiclo);
+                if (condicional.ramaSino() != null) {
+                    revisarSentencia(condicional.ramaSino(), retornoEsperado, enCiclo, enBloqueDeCiclo);
+                }
             }
             case Interrupcion interrupcion -> {
-                if (!enCiclo) throw error(interrupcion, "break solo se permite dentro de un ciclo");
+                if (!enBloqueDeCiclo) throw error(interrupcion, "break solo se permite dentro de un bloque de ciclo");
             }
             case Continuacion continuacion -> {
-                if (!enCiclo) throw error(continuacion, "continue solo se permite dentro de un ciclo");
+                if (!enBloqueDeCiclo) throw error(continuacion, "continue solo se permite dentro de un bloque de ciclo");
             }
         }
     }
@@ -71,6 +81,7 @@ public final class AnalizadorSemantico {
     }
 
     private TipoMicroC tipo(Expresion expresion) {
+        revisarLimiteResolucion(expresion);
         return switch (expresion) {
             case LiteralEntero literal -> {
                 if (esMagnitudMinima(literal)) throw error(literal, "la constante decimal positiva supera 32767");
@@ -102,6 +113,15 @@ public final class AnalizadorSemantico {
             }
             case Llamada llamada -> revisarLlamada(llamada);
         };
+    }
+
+    private void revisarLimiteResolucion(Nodo nodo) {
+        // se revisa la parte del arbol que precede al primer error de nombres
+        var error = simbolos.errorResolucion();
+        if (error != null && nodo.rango().inicio().desplazamiento()
+                >= error.diagnostico().rango().inicio().desplazamiento()) {
+            throw error;
+        }
     }
 
     private TipoMicroC revisarLlamada(Llamada llamada) {

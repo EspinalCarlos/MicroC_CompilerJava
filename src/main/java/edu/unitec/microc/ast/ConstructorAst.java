@@ -23,7 +23,10 @@ public final class ConstructorAst extends MicroCBaseVisitor<ArbolSintactico.Nodo
 
     @Override
     public ArbolSintactico.Funcion visitFunctionDefinition(MicroCParser.FunctionDefinitionContext contexto) {
-        return funcion(contexto.functionHeader(), (ArbolSintactico.Cuerpo) visit(contexto.functionBody()), ubicaciones.rango(contexto));
+        var parametros = contexto.definitionParameters().scalarParameter().stream()
+                .map(this::visitScalarParameter).toList();
+        return new ArbolSintactico.Funcion(contexto.returnType().getText(), contexto.IDENTIFIER().getText(),
+                parametros, false, visitFunctionBody(contexto.functionBody()), ubicaciones.rango(contexto));
     }
 
     @Override
@@ -45,7 +48,13 @@ public final class ConstructorAst extends MicroCBaseVisitor<ArbolSintactico.Nodo
 
     @Override
     public ArbolSintactico.Parametro visitParameter(MicroCParser.ParameterContext contexto) {
-        return new ArbolSintactico.Parametro(contexto.type().getText() + (contexto.STAR() == null ? "" : "*"), contexto.IDENTIFIER().getText(), ubicaciones.rango(contexto));
+        if (contexto.scalarParameter() != null) return visitScalarParameter(contexto.scalarParameter());
+        return new ArbolSintactico.Parametro("char*", contexto.IDENTIFIER().getText(), ubicaciones.rango(contexto));
+    }
+
+    @Override
+    public ArbolSintactico.Parametro visitScalarParameter(MicroCParser.ScalarParameterContext contexto) {
+        return new ArbolSintactico.Parametro(contexto.type().getText(), contexto.IDENTIFIER().getText(), ubicaciones.rango(contexto));
     }
 
     @Override
@@ -72,6 +81,12 @@ public final class ConstructorAst extends MicroCBaseVisitor<ArbolSintactico.Nodo
     @Override
     public ArbolSintactico.Mientras visitWhileStatement(MicroCParser.WhileStatementContext contexto) {
         return new ArbolSintactico.Mientras(expresiones.visit(contexto.expression()), (ArbolSintactico.Sentencia) visit(contexto.statement()), ubicaciones.rango(contexto));
+    }
+
+    @Override
+    public ArbolSintactico.RepetirHasta visitRepeatStatement(MicroCParser.RepeatStatementContext contexto) {
+        return new ArbolSintactico.RepetirHasta((ArbolSintactico.Sentencia) visit(contexto.statement()),
+                expresiones.visit(contexto.expression()), ubicaciones.rango(contexto));
     }
 
     @Override

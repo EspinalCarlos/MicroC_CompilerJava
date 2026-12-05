@@ -44,9 +44,32 @@ class AnalizadorSemanticoTest {
         rechazar("void main(void) { return 1; }", "void no puede retornar");
         rechazar("int main(void) { return 'x'; }", "valor de return");
         rechazar(cuerpo("break;"), "break solo");
+        rechazar(cuerpo("while (1) break;"), "bloque de ciclo");
+        rechazar(cuerpo("{ while (1) continue; }"), "bloque de ciclo");
         rechazar(cuerpo("while (1) { break; } continue;"), "continue solo");
         aceptar(cuerpo("while (1) { while (1) { break; } if (1) continue; }"));
         aceptar(cuerpo("if ('a') return 1;"));
+    }
+
+    @Test
+    void validaCondicionYSaltosDeRepeatUntil() {
+        aceptar(cuerpo("repeat { while (1) { break; } if (1) continue; } until (1);"));
+        aceptar(cuerpo("repeat printf(\"hola\"); until (1);"));
+        rechazar(cuerpo("repeat continue; until (1);"), "bloque de ciclo");
+        rechazar(cuerpo("repeat { break; } until (noDeclarada);"), "no fue declarado");
+        rechazar("void f(void) { return; } " + cuerpo("repeat { break; } until (f());"),
+                "condicion debe tener un valor");
+        rechazar(cuerpo("repeat { break; } until (1); break;"), "bloque de ciclo");
+    }
+
+    @Test
+    void priorizaElErrorSemanticoAnteriorEnElArchivo() {
+        var error = rechazar("int main(void) {\n return 'a';\n inexistente = 1;\n}", "valor de return");
+        assertEquals(2, error.diagnostico().rango().inicio().linea());
+        rechazar(cuerpo("int x; x = 'a' + inexistente;"), "operando de +");
+        rechazar(cuerpo("int x; repeat { x = 'a'; } until (inexistente);"), "valor de la asignacion");
+        rechazar(cuerpo("inexistente = 1; return 'a';"), "no fue declarado");
+        rechazar("int main(void) { return 'a'; } int x, x;", "valor de return");
     }
 
     @Test

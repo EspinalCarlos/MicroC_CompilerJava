@@ -96,6 +96,33 @@ class CompiladorMicroCTest {
     }
 
     @Test
+    void rechazaParametrosQueNoPermiteLaGramaticaBase() {
+        for (String fuente : java.util.List.of(
+                "int f(int *p);",
+                "int f(char *p) { return 0; }",
+                "int f(int p, ...) { return p; }")) {
+            var error = assertThrows(ExcepcionCompilacion.class, () -> compilador.compile(fuente, "parametros.mc"));
+            assertEquals(ClaseDiagnostico.SYNTACTIC, error.diagnostico().clase());
+        }
+    }
+
+    @Test
+    void construyeRepeatUntilConCuerpoYCondicion() {
+        var resultado = compilador.compile(
+                "int main(void) { int i; i = 0; repeat { i = i + 1; } until (i == 3); return i; }", "repeat.mc");
+        var main = (ArbolSintactico.Funcion) resultado.ast().declaraciones().getFirst();
+        var ciclo = (ArbolSintactico.RepetirHasta) main.cuerpo().sentencias().get(1);
+        assertEquals(1, ((ArbolSintactico.Bloque) ciclo.cuerpo()).sentencias().size());
+        var condicion = (ArbolSintactico.Binaria) ciclo.condicion();
+        assertEquals("==", condicion.operador());
+        assertEquals("i", resultado.simbolos().bindingOf(condicion.izquierda()).nombre());
+
+        var error = assertThrows(ExcepcionCompilacion.class,
+                () -> compilador.compile("int main(void) { repeat { break; } until (1) return 0; }", "repeat.mc"));
+        assertEquals(ClaseDiagnostico.SYNTACTIC, error.diagnostico().clase());
+    }
+
+    @Test
     void antlrLexerStopsAtFirstUnexpectedCharacter() {
         ExcepcionCompilacion excepcion = assertThrows(
                 ExcepcionCompilacion.class,
