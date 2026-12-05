@@ -9,6 +9,8 @@ import edu.unitec.microc.types.TipoMicroC;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.HashSet;
+import java.util.ArrayDeque;
+import java.util.List;
 
 public final class GeneradorLlvm {
     public String generar(ResultadoCompilacion programa) {
@@ -80,7 +82,13 @@ public final class GeneradorLlvm {
         private final StringBuilder cadenas;
         private final TablaSimbolos tabla;
         private final IdentityHashMap<Simbolo, String> locales = new IdentityHashMap<>();
+        private final ArrayDeque<DestinosCiclo> ciclos = new ArrayDeque<>();
         private int temporales;
+        private int etiquetas;
+        private boolean terminado;
+        private TipoMicroC retorno;
+
+        private record DestinosCiclo(String condicion, String salida) {}
 
         FuncionLlvm(TablaSimbolos tabla, StringBuilder cadenas) {
             this.tabla = tabla;
@@ -99,23 +107,98 @@ public final class GeneradorLlvm {
             for (Variables declaracion : funcion.cuerpo().declaraciones()) {
                 for (String variable : declaracion.nombres()) reservar(ambito.resolveLocal(variable));
             }
-            boolean retorno = false;
-            for (Sentencia sentencia : funcion.cuerpo().sentencias()) {
-                if (sentencia instanceof Retorno devolver) {
-                    if (devolver.valor() == null) instruccion("ret void");
-                    else instruccion("ret " + tipo(simbolo.tipo()) + " " + expresion(devolver.valor()));
-                    retorno = true;
-                    break;
-                }
-                if (sentencia instanceof SentenciaExpresion simple) expresion(simple.expresion());
-                else throw new UnsupportedOperationException("la emision de control de flujo esta pendiente");
-            }
-            if (!retorno) {
+            retorno = simbolo.tipo();
+            sentencias(funcion.cuerpo().sentencias());
+            if (!terminado) {
                 if (simbolo.tipo() == TipoMicroC.VOID) instruccion("ret void");
                 else if (funcion.nombre().equals("main")) instruccion("ret " + tipo(simbolo.tipo()) + " 0");
                 else instruccion("unreachable");
             }
             return codigo.append("}\n\n").toString();
+        }
+
+        private void sentencias(List<Sentencia> sentencias) {
+            for (Sentencia sentencia : sentencias) {
+                if (terminado) break;
+                emitir(sentencia);
+            }
+        }
+
+        private void emitir(Sentencia sentencia) {
+            switch (sentencia) {
+                case Bloque bloque -> sentencias(bloque.sentencias());
+                case SentenciaExpresion simple -> expresion(simple.expresion());
+                case Retorno devolver -> {
+                    if (devolver.valor() == null) cerrar("ret void");
+                    else cerrar("ret " + tipo(retorno) + " " + expresion(devolver.valor()));
+                }
+                case Condicional condicional -> condicional(condicional);
+                case Mientras ciclo -> ciclo(ciclo.cuerpo(), ciclo.condicion(), false);
+                case RepetirHasta ciclo -> ciclo(ciclo.cuerpo(), ciclo.condicion(), true);
+                case Interrupcion salto -> saltar(ciclos.getFirst().salida());
+                case Continuacion salto -> saltar(ciclos.getFirst().condicion());
+            }
+        }
+
+        private void condicional(Condicional condicional) {
+            String entonces = etiqueta("entonces");
+            String fin = etiqueta("fin.si");
+            String alternativa = condicional.ramaSino() == null ? fin : etiqueta("sino");
+            bifurcar(condicional.condicion(), entonces, alternativa);
+            abrir(entonces);
+            emitir(condicional.ramaEntonces());
+            boolean sigueEntonces = !terminado;
+            if (sigueEntonces) saltar(fin);
+            if (condicional.ramaSino() == null) {
+                abrir(fin);
+                return;
+            }
+            abrir(alternativa);
+            emitir(condicional.ramaSino());
+            boolean sigueSino = !terminado;
+            if (sigueSino) saltar(fin);
+            if (sigueEntonces || sigueSino) abrir(fin);
+        }
+
+        private void ciclo(Sentencia cuerpo, Expresion condicion, boolean repetir) {
+            String prueba = etiqueta("prueba");
+            String inicio = etiqueta("cuerpo");
+            String salida = etiqueta("fin.ciclo");
+            saltar(repetir ? inicio : prueba);
+            abrir(prueba);
+            bifurcar(condicion, repetir ? salida : inicio, repetir ? inicio : salida);
+            abrir(inicio);
+            ciclos.push(new DestinosCiclo(prueba, salida));
+            emitir(cuerpo);
+            ciclos.pop();
+            if (!terminado) saltar(prueba);
+            abrir(salida);
+        }
+
+        private void bifurcar(Expresion condicion, String verdadera, String falsa) {
+            TipoMicroC tipoCondicion = tipoExpresion(condicion);
+            String valor = expresion(condicion);
+            String cero = tipoCondicion == TipoMicroC.CHAR_POINTER ? "null" : "0";
+            String prueba = temporal("icmp ne " + tipo(tipoCondicion) + " " + valor + ", " + cero);
+            cerrar("br i1 " + prueba + ", label %" + verdadera + ", label %" + falsa);
+        }
+
+        private String etiqueta(String prefijo) {
+            return prefijo + "." + etiquetas++;
+        }
+
+        private void abrir(String etiqueta) {
+            codigo.append(etiqueta).append(":\n");
+            terminado = false;
+        }
+
+        private void saltar(String destino) {
+            cerrar("br label %" + destino);
+        }
+
+        private void cerrar(String instruccion) {
+            instruccion(instruccion);
+            terminado = true;
         }
 
         private String expresion(Expresion expresion) {
