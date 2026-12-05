@@ -29,7 +29,9 @@ public final class CompiladorMicroC {
         listaTokens.fill();
         int cantidadTokensSinFin = Math.max(0, listaTokens.size() - 1);
         var ast = new ConstructorAst(nombreFuente).visitCompilationUnit(arbol);
-        return new ResultadoCompilacion(nombreFuente, cantidadTokensSinFin, ast, new TablaSimbolos(ast));
+        var simbolos = new TablaSimbolos(ast);
+        new AnalizadorSemantico(simbolos).analizar(ast);
+        return new ResultadoCompilacion(nombreFuente, cantidadTokensSinFin, ast, simbolos);
     }
 }
 

@@ -26,7 +26,7 @@ class TablaSimbolosTest {
 
     @Test
     void prototypeAndDefinitionShareSymbolAndAllowRecursion() {
-        var resultado = compilador.compile("int f(int n); int f(int x) { return f(x); }", "rec.mc");
+        var resultado = compilador.compile("int f(int n); int f(int x) { return f(x); } int main(void) { return 0; }", "rec.mc");
         SimboloFuncion f = (SimboloFuncion) resultado.simbolos().global().resolve("f");
         assertTrue(f.definida());
         assertEquals(java.util.List.of(TipoMicroC.INT), f.tiposParametros());
@@ -56,7 +56,7 @@ class TablaSimbolosTest {
         rejects("int f(void) { return x; } int x;", "no fue declarado");
         rejects("int f(void) { int x; return x; } int g(void) { return x; }", "no fue declarado");
         assertDoesNotThrow(() -> compilador.compile(
-                "int g(void); int f(void) { return g(); } int g(void) { return 0; }", "ok.mc"));
+                "int g(void); int f(void) { return g(); } int g(void) { return 0; } int main(void) { return 0; }", "ok.mc"));
     }
 
     @Test
@@ -68,8 +68,8 @@ class TablaSimbolosTest {
     @Test
     void prototypeParameterNamesDoNotEscapeAndBuilderCanBeReused() {
         rejects("int f(int n); int g(void) { return n; }", "no fue declarado");
-        assertDoesNotThrow(() -> compilador.compile("int x;", "a.mc"));
-        assertDoesNotThrow(() -> compilador.compile("char x;", "b.mc"));
+        assertDoesNotThrow(() -> compilador.compile("int x; int main(void) { return 0; }", "a.mc"));
+        assertDoesNotThrow(() -> compilador.compile("char x; int main(void) { return 0; }", "b.mc"));
     }
 
     @Test

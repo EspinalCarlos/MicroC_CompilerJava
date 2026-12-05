@@ -9,6 +9,7 @@ public final class TablaSimbolos {
     private final Ambito global = new Ambito(null);
     private final Map<ArbolSintactico.Nodo, Ambito> ambitos = new IdentityHashMap<>();
     private final Map<ArbolSintactico.Expresion, Simbolo> referencias = new IdentityHashMap<>();
+    private final Map<String, SimboloFuncion> funcionesRuntime = new HashMap<>();
 
     public TablaSimbolos(ArbolSintactico.Programa programa) {
         Objects.requireNonNull(programa, "programa");
@@ -22,6 +23,10 @@ public final class TablaSimbolos {
     public Ambito global() { return global; }
     public Ambito scopeOf(ArbolSintactico.Nodo nodo) { return ambitos.get(nodo); }
     public Simbolo bindingOf(ArbolSintactico.Expresion expresion) { return referencias.get(expresion); }
+
+    public static boolean esFuncionRuntime(String nombre) {
+        return nombre.equals("printf") || nombre.equals("scanf");
+    }
 
     private TipoMicroC tipo(String texto) {
         return Arrays.stream(TipoMicroC.values()).filter(t -> t.nombreVisible().equals(texto)).findFirst()
@@ -104,6 +109,10 @@ public final class TablaSimbolos {
 
     private void bind(ArbolSintactico.Expresion nodo, String nombre, boolean llamada, Ambito ambito) {
         Simbolo simbolo = ambito.resolve(nombre);
+        if (simbolo == null && llamada && esFuncionRuntime(nombre)) {
+            simbolo = funcionesRuntime.computeIfAbsent(nombre, clave -> new SimboloFuncion(
+                    clave, TipoMicroC.INT, List.of(TipoMicroC.CHAR_POINTER), clave.equals("printf"), nodo.rango()));
+        }
         if (simbolo == null) fail(nodo, "el identificador no fue declarado: " + nombre);
         if (llamada && !(simbolo instanceof SimboloFuncion)) fail(nodo, "el identificador no es una funcion: " + nombre);
         if (!llamada && !(simbolo instanceof SimboloVariable)) fail(nodo, "la funcion no se puede usar como variable: " + nombre);
