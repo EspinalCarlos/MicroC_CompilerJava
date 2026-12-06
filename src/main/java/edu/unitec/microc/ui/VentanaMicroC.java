@@ -7,7 +7,6 @@ import edu.unitec.microc.diagnostics.ExcepcionCompilacion;
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.tree.DefaultMutableTreeNode;
-import javax.swing.tree.DefaultTreeModel;
 import java.awt.*;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -24,7 +23,6 @@ public final class VentanaMicroC extends JFrame {
     private final JTextArea salida = area(false);
     private final JTextArea llvm = area(false);
     private final JTextArea ast = area(false);
-    private final JTree arbol = new JTree(new DefaultMutableTreeNode("Programa"));
     private final JTabbedPane vistas = new JTabbedPane();
     private final JButton ejecutar = new JButton("▶ Ejecutar");
     private final JCheckBox plegar = new JCheckBox("Plegar constantes", true);
@@ -102,7 +100,6 @@ public final class VentanaMicroC extends JFrame {
         vistas.addTab("Output", new JScrollPane(salida));
         vistas.addTab("LLVM", new JScrollPane(llvm));
         vistas.addTab("AST en texto", new JScrollPane(ast));
-        vistas.addTab("AST en árbol", new JScrollPane(arbol));
         var division = new JSplitPane(JSplitPane.VERTICAL_SPLIT, superior, vistas);
         division.setResizeWeight(0.63);
         var contenido = new JPanel(new BorderLayout(10, 0));
@@ -177,7 +174,6 @@ public final class VentanaMicroC extends JFrame {
         exportar.setEnabled(false);
         llvm.setText("");
         ast.setText("");
-        arbol.setModel(new DefaultTreeModel(new DefaultMutableTreeNode("Programa")));
         vistas.setSelectedIndex(0);
         salida.setText("Compilando…\n");
         new SwingWorker<String, VistasCompiladas>() {
@@ -195,7 +191,6 @@ public final class VentanaMicroC extends JFrame {
                 llvm.setCaretPosition(0);
                 ast.setText(VistaAst.texto(resultado.arbol()));
                 ast.setCaretPosition(0);
-                arbol.setModel(new DefaultTreeModel(resultado.arbol()));
                 exportar.setEnabled(true);
             }
 

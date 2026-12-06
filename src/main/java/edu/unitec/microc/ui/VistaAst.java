@@ -41,15 +41,21 @@ final class VistaAst {
     }
 
     static String texto(DefaultMutableTreeNode raiz) {
-        var texto = new StringBuilder();
-        escribir(raiz, 0, texto);
+        var texto = new StringBuilder(etiqueta(raiz)).append('\n');
+        escribirHijos(raiz, "", texto);
         return texto.toString();
     }
 
-    private static void escribir(DefaultMutableTreeNode nodo, int nivel, StringBuilder texto) {
-        texto.append("  ".repeat(nivel)).append(nodo.getUserObject()).append('\n');
+    static String etiqueta(DefaultMutableTreeNode nodo) {
+        return nodo.toString().replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t");
+    }
+
+    private static void escribirHijos(DefaultMutableTreeNode nodo, String prefijo, StringBuilder texto) {
         for (int indice = 0; indice < nodo.getChildCount(); indice++) {
-            escribir((DefaultMutableTreeNode) nodo.getChildAt(indice), nivel + 1, texto);
+            var hijo = (DefaultMutableTreeNode) nodo.getChildAt(indice);
+            boolean ultimo = indice == nodo.getChildCount() - 1;
+            texto.append(prefijo).append(ultimo ? "└── " : "├── ").append(etiqueta(hijo)).append('\n');
+            escribirHijos(hijo, prefijo + (ultimo ? "    " : "│   "), texto);
         }
     }
 }

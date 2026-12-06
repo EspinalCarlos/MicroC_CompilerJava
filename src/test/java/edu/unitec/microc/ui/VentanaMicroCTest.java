@@ -62,7 +62,7 @@ class VentanaMicroCTest {
     }
 
     @Test
-    void cargaEjecutaYPresentaLasCuatroVistas() throws Exception {
+    void cargaEjecutaYPresentaLasTresVistas() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         Path fuente = directorio.resolve("programa.mc");
         Files.writeString(fuente, "int main(void) { printf(\"%d\", 2 + 3 * 4); return 0; }");
@@ -88,12 +88,12 @@ class VentanaMicroCTest {
             enEdt(() -> {
                 assertEquals("Nimbus", UIManager.getLookAndFeel().getName());
                 var vistas = componentes(ventana, JTabbedPane.class).getFirst();
-                assertEquals(4, vistas.getTabCount());
+                assertEquals(3, vistas.getTabCount());
                 assertTrue(texto(vistas, 0).contains("14"));
                 assertTrue(texto(vistas, 1).contains("define i32 @main"));
                 assertTrue(texto(vistas, 2).contains("Binaria"));
-                assertEquals("Programa", componentes(vistas.getComponentAt(3), JTree.class).getFirst()
-                        .getModel().getRoot().toString());
+                assertTrue(texto(vistas, 2).contains("├── "));
+                assertTrue(texto(vistas, 2).contains("└── "));
                 var editor = componentes(ventana, JTextArea.class).stream()
                         .filter(area -> area.getText().startsWith("int main")).findFirst().orElseThrow();
                 assertEquals(SwingUtilities.convertPoint(editor, 0, 0, ventana).x,
