@@ -2,9 +2,16 @@ package edu.unitec.microc.ui;
 
 import edu.unitec.microc.compiler.CompiladorMicroC;
 import edu.unitec.microc.compiler.GeneradorLlvm;
+import edu.unitec.microc.compiler.ResultadoCompilacion;
+import edu.unitec.microc.ast.ArbolSintactico.Funcion;
+import edu.unitec.microc.symbols.Ambito;
+import edu.unitec.microc.symbols.SimboloFuncion;
+import edu.unitec.microc.symbols.SimboloVariable;
+import edu.unitec.microc.types.TipoMicroC;
 import edu.unitec.microc.diagnostics.ExcepcionCompilacion;
 
 import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.tree.DefaultMutableTreeNode;
 import java.awt.*;
@@ -24,6 +31,12 @@ public final class VentanaMicroC extends JFrame {
     private final JTextArea llvm = area(false);
     private final JTextArea ast = area(false);
     private final JTabbedPane vistas = new JTabbedPane();
+    private final DefaultTableModel modeloSimbolos = new DefaultTableModel(
+            new String[]{"Ámbito", "Nombre", "Clase", "Tipo", "Firma"}, 0) {
+        @Override public boolean isCellEditable(int fila, int columna) {
+            return false;
+        }
+    };
     private final JButton ejecutar = new JButton("▶ Ejecutar");
     private final JCheckBox plegar = new JCheckBox("Plegar constantes", true);
     private final JLabel archivo = new JLabel("Sin archivo");
@@ -100,6 +113,10 @@ public final class VentanaMicroC extends JFrame {
         vistas.addTab("Output", new JScrollPane(salida));
         vistas.addTab("LLVM", new JScrollPane(llvm));
         vistas.addTab("AST en texto", new JScrollPane(ast));
+        var tablaSimbolos = new JTable(modeloSimbolos);
+        tablaSimbolos.setAutoCreateRowSorter(true);
+        tablaSimbolos.setFillsViewportHeight(true);
+        vistas.addTab("Tabla de símbolos", new JScrollPane(tablaSimbolos));
         var division = new JSplitPane(JSplitPane.VERTICAL_SPLIT, superior, vistas);
         division.setResizeWeight(0.63);
         var contenido = new JPanel(new BorderLayout(10, 0));
@@ -161,7 +178,39 @@ public final class VentanaMicroC extends JFrame {
         }
     }
 
-    private record VistasCompiladas(String llvm, DefaultMutableTreeNode arbol) {}
+    private record VistasCompiladas(String llvm, DefaultMutableTreeNode arbol, ResultadoCompilacion programa) {}
+
+    private void mostrarSimbolos(ResultadoCompilacion programa) {
+        agregarSimbolos("Global", programa.simbolos().global());
+        for (var declaracion : programa.ast().declaraciones()) {
+            if (declaracion instanceof Funcion funcion) {
+                String ambito = funcion.nombre() + (funcion.isDefinition() ? "" : " (prototipo)");
+                agregarSimbolos(ambito, programa.simbolos().scopeOf(funcion));
+            }
+        }
+    }
+
+    private void agregarSimbolos(String nombreAmbito, Ambito ambito) {
+        for (var simbolo : ambito.simbolos().values()) {
+            String firma = "";
+            String clase;
+            if (simbolo instanceof SimboloFuncion funcion) {
+                clase = funcion.definida() ? "Función" : "Prototipo";
+                var parametros = new java.util.StringJoiner(", ", "(", ") → " + funcion.tipo().nombreVisible());
+                for (TipoMicroC tipo : funcion.tiposParametros()) parametros.add(tipo.nombreVisible());
+                if (funcion.variadica()) parametros.add("...");
+                firma = parametros.toString();
+            } else {
+                clase = switch (((SimboloVariable) simbolo).clase()) {
+                    case GLOBAL -> "Variable global";
+                    case LOCAL -> "Variable local";
+                    case PARAMETER -> "Parámetro";
+                };
+            }
+            modeloSimbolos.addRow(new String[]{nombreAmbito, simbolo.nombre(), clase,
+                    simbolo.tipo().nombreVisible(), firma});
+        }
+    }
 
     private void ejecutarActionPerformed() {
         String fuente = editor.getText();
@@ -174,13 +223,14 @@ public final class VentanaMicroC extends JFrame {
         exportar.setEnabled(false);
         llvm.setText("");
         ast.setText("");
+        modeloSimbolos.setRowCount(0);
         vistas.setSelectedIndex(0);
         salida.setText("Compilando…\n");
         new SwingWorker<String, VistasCompiladas>() {
             @Override protected String doInBackground() throws Exception {
                 var programa = new CompiladorMicroC().compile(fuente, nombre);
                 String modulo = new GeneradorLlvm().generar(programa, optimizar);
-                publish(new VistasCompiladas(modulo, VistaAst.arbol(programa.ast())));
+                publish(new VistasCompiladas(modulo, VistaAst.arbol(programa.ast()), programa));
                 return ejecucion.ejecutar(modulo, datos);
             }
 
@@ -191,6 +241,7 @@ public final class VentanaMicroC extends JFrame {
                 llvm.setCaretPosition(0);
                 ast.setText(VistaAst.texto(resultado.arbol()));
                 ast.setCaretPosition(0);
+                mostrarSimbolos(resultado.programa());
                 exportar.setEnabled(true);
             }
 

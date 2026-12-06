@@ -62,16 +62,17 @@ class VentanaMicroCTest {
     }
 
     @Test
-    void cargaEjecutaYPresentaLasTresVistas() throws Exception {
+    void cargaEjecutaYPresentaLasVistas() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         Path fuente = directorio.resolve("programa.mc");
-        Files.writeString(fuente, "int main(void) { printf(\"%d\", 2 + 3 * 4); return 0; }");
+        Files.writeString(fuente, "int doble(int numero) { return numero * 2; } "
+                + "int main(void) { int total; total = 2 + 3 * 4; printf(\"%d\", total); return 0; }");
         VentanaMicroC ventana = enEdt(() -> {
             VentanaMicroC.instalarNimbus();
             var marco = new VentanaMicroC((llvm, entrada) -> {
                 assertFalse(SwingUtilities.isEventDispatchThread());
                 assertTrue(llvm.contains("@printf"));
-                assertFalse(llvm.contains("mul i16"));
+                assertFalse(llvm.contains("mul i16 3, 4"));
                 return "14\nCódigo de salida: 0\n";
             });
             marco.cargar(fuente);
@@ -88,14 +89,22 @@ class VentanaMicroCTest {
             enEdt(() -> {
                 assertEquals("Nimbus", UIManager.getLookAndFeel().getName());
                 var vistas = componentes(ventana, JTabbedPane.class).getFirst();
-                assertEquals(3, vistas.getTabCount());
+                assertEquals(4, vistas.getTabCount());
                 assertTrue(texto(vistas, 0).contains("14"));
                 assertTrue(texto(vistas, 1).contains("define i32 @main"));
                 assertTrue(texto(vistas, 2).contains("Binaria"));
                 assertTrue(texto(vistas, 2).contains("├── "));
                 assertTrue(texto(vistas, 2).contains("└── "));
+                assertEquals("Tabla de símbolos", vistas.getTitleAt(3));
+                var tabla = componentes(vistas.getComponentAt(3), JTable.class).getFirst();
+                assertEquals(4, tabla.getRowCount());
+                assertEquals("(int) → int", tabla.getModel().getValueAt(0, 4));
+                assertEquals("doble", tabla.getModel().getValueAt(2, 0));
+                assertEquals("Parámetro", tabla.getModel().getValueAt(2, 2));
+                assertEquals("total", tabla.getModel().getValueAt(3, 1));
+                assertFalse(tabla.isCellEditable(0, 0));
                 var editor = componentes(ventana, JTextArea.class).stream()
-                        .filter(area -> area.getText().startsWith("int main")).findFirst().orElseThrow();
+                        .filter(area -> area.getText().startsWith("int doble")).findFirst().orElseThrow();
                 assertEquals(SwingUtilities.convertPoint(editor, 0, 0, ventana).x,
                         SwingUtilities.convertPoint(componentes(vistas.getComponentAt(0), JTextArea.class).getFirst(),
                                 0, 0, ventana).x, 8);
@@ -108,6 +117,7 @@ class VentanaMicroCTest {
                 var vistas = componentes(ventana, JTabbedPane.class).getFirst();
                 assertTrue(texto(vistas, 0).contains("error[semántico]"));
                 assertTrue(texto(vistas, 1).isEmpty());
+                assertEquals(0, componentes(vistas.getComponentAt(3), JTable.class).getFirst().getRowCount());
                 return null;
             });
         } finally {
