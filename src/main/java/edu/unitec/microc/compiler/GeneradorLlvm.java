@@ -14,9 +14,14 @@ import java.util.List;
 
 public final class GeneradorLlvm {
     public String generar(ResultadoCompilacion programa) {
+        return generar(programa, true);
+    }
+
+    public String generar(ResultadoCompilacion programa, boolean plegarConstantes) {
         var modulo = new StringBuilder();
         var cadenas = new StringBuilder();
         var declaradas = new HashSet<String>();
+        var runtime = new HashSet<String>();
         var tabla = programa.simbolos();
         for (Declaracion declaracion : programa.ast().declaraciones()) {
             if (declaracion instanceof Funcion funcion) {
@@ -29,7 +34,7 @@ public final class GeneradorLlvm {
                         modulo.append(firma);
                     }
                 } else {
-                    modulo.append(new FuncionLlvm(tabla, cadenas).generar(funcion, simbolo));
+                    modulo.append(new FuncionLlvm(tabla, cadenas, runtime, plegarConstantes).generar(funcion, simbolo));
                 }
             } else {
                 for (String variable : ((Variables) declaracion).nombres()) {
@@ -40,6 +45,8 @@ public final class GeneradorLlvm {
             }
         }
         emitirEntrada(modulo, (SimboloFuncion) tabla.global().resolveLocal("main"));
+        if (runtime.contains("printf")) modulo.append("declare i32 @printf(ptr, ...)\n");
+        if (runtime.contains("scanf")) modulo.append("declare i32 @scanf(ptr, ...)\n");
         return cadenas.append(modulo).toString();
     }
 
@@ -79,8 +86,11 @@ public final class GeneradorLlvm {
 
     private static final class FuncionLlvm {
         private final StringBuilder codigo = new StringBuilder();
+        private final StringBuilder reservas = new StringBuilder();
         private final StringBuilder cadenas;
         private final TablaSimbolos tabla;
+        private final java.util.Set<String> runtime;
+        private final boolean plegarConstantes;
         private final IdentityHashMap<Simbolo, String> locales = new IdentityHashMap<>();
         private final ArrayDeque<DestinosCiclo> ciclos = new ArrayDeque<>();
         private int temporales;
@@ -90,9 +100,11 @@ public final class GeneradorLlvm {
 
         private record DestinosCiclo(String condicion, String salida) {}
 
-        FuncionLlvm(TablaSimbolos tabla, StringBuilder cadenas) {
+        FuncionLlvm(TablaSimbolos tabla, StringBuilder cadenas, java.util.Set<String> runtime, boolean plegarConstantes) {
             this.tabla = tabla;
             this.cadenas = cadenas;
+            this.plegarConstantes = plegarConstantes;
+            this.runtime = runtime;
         }
 
         String generar(Funcion funcion, SimboloFuncion simbolo) {
@@ -107,6 +119,7 @@ public final class GeneradorLlvm {
             for (Variables declaracion : funcion.cuerpo().declaraciones()) {
                 for (String variable : declaracion.nombres()) reservar(ambito.resolveLocal(variable));
             }
+            int inicioCuerpo = codigo.length();
             retorno = simbolo.tipo();
             sentencias(funcion.cuerpo().sentencias());
             if (!terminado) {
@@ -114,7 +127,7 @@ public final class GeneradorLlvm {
                 else if (funcion.nombre().equals("main")) instruccion("ret " + tipo(simbolo.tipo()) + " 0");
                 else instruccion("unreachable");
             }
-            return codigo.append("}\n\n").toString();
+            return codigo.insert(inicioCuerpo, reservas).append("}\n\n").toString();
         }
 
         private void sentencias(List<Sentencia> sentencias) {
@@ -202,13 +215,12 @@ public final class GeneradorLlvm {
         }
 
         private String expresion(Expresion expresion) {
+            if (plegarConstantes && (expresion instanceof Binaria || expresion instanceof Unaria)) {
+                Short constante = PlegadoConstantes.evaluar(expresion);
+                if (constante != null) return constante.toString();
+            }
             return switch (expresion) {
-                case LiteralEntero entero -> {
-                    String texto = entero.texto();
-                    boolean hexadecimal = texto.startsWith("0x") || texto.startsWith("0X");
-                    yield Short.toString((short) Integer.parseInt(hexadecimal ? texto.substring(2) : texto,
-                            hexadecimal ? 16 : 10));
-                }
+                case LiteralEntero entero -> Short.toString(PlegadoConstantes.entero(entero));
                 case LiteralCaracter caracter -> Integer.toString(caracter.texto().codePointAt(1));
                 case LiteralCadena cadena -> cadena(cadena);
                 case Nombre variable -> {
@@ -243,8 +255,7 @@ public final class GeneradorLlvm {
         private String llamada(Llamada llamada) {
             var funcion = (SimboloFuncion) tabla.bindingOf(llamada);
             if (!funcion.definida() && TablaSimbolos.esFuncionRuntime(funcion.nombre())) {
-                throw new ExcepcionGeneracionLlvm(llamada.rango(),
-                        "la biblioteca de " + funcion.nombre() + " queda para la etapa de entrada y salida");
+                return llamadaRuntime(llamada);
             }
             var argumentos = new ArrayList<String>();
             for (int indice = 0; indice < llamada.argumentos().size(); indice++) {
@@ -259,12 +270,45 @@ public final class GeneradorLlvm {
             return "";
         }
 
+        private String llamadaRuntime(Llamada llamada) {
+            runtime.add(llamada.nombre());
+            String formato = expresion(llamada.argumentos().getFirst());
+            if (llamada.nombre().equals("scanf")) {
+                boolean caracter = ((LiteralCadena) llamada.argumentos().getFirst()).texto().equals("\"%c\"");
+                // %d de C recibe un puntero a i32; luego se reduce al int de Micro-C
+                String tipoLectura = caracter ? "i8" : "i32";
+                String direccion = "%lectura" + temporales++;
+                reservas.append("  ").append(direccion).append(" = alloca ").append(tipoLectura).append('\n');
+                instruccion("store " + tipoLectura + " 0, ptr " + direccion);
+                instruccion("call i32 (ptr, ...) @scanf(ptr " + formato + ", ptr " + direccion + ")");
+                String valor = temporal("load " + tipoLectura + ", ptr " + direccion);
+                return caracter ? valor : temporal("trunc i32 " + valor + " to i16");
+            }
+            String argumentos = "ptr " + formato;
+            if (llamada.argumentos().size() == 2) {
+                Expresion argumento = llamada.argumentos().get(1);
+                TipoMicroC tipoArgumento = tipoExpresion(argumento);
+                String promocion = tipoArgumento == TipoMicroC.CHAR ? "zext" : "sext";
+                argumentos += ", i32 " + temporal(promocion + " " + tipo(tipoArgumento) + " "
+                        + expresion(argumento) + " to i32");
+            }
+            return temporal("trunc i32 " + temporal("call i32 (ptr, ...) @printf(" + argumentos + ")") + " to i16");
+        }
+
         private TipoMicroC tipoExpresion(Expresion expresion) {
             return switch (expresion) {
                 case LiteralCaracter caracter -> TipoMicroC.CHAR;
                 case LiteralCadena cadena -> TipoMicroC.CHAR_POINTER;
                 case Nombre variable -> tabla.bindingOf(variable).tipo();
-                case Llamada llamada -> tabla.bindingOf(llamada).tipo();
+                case Llamada llamada -> {
+                    var funcion = (SimboloFuncion) tabla.bindingOf(llamada);
+                    if (!funcion.definida() && funcion.nombre().equals("scanf")) {
+                        yield ((LiteralCadena) llamada.argumentos().getFirst()).texto().equals("\"%c\"")
+                                ? TipoMicroC.CHAR : TipoMicroC.INT;
+                    }
+                    if (!funcion.definida() && funcion.nombre().equals("printf")) yield TipoMicroC.INT;
+                    yield funcion.tipo();
+                }
                 case Asignacion asignacion -> tabla.bindingOf(asignacion.destino()).tipo();
                 default -> TipoMicroC.INT;
             };

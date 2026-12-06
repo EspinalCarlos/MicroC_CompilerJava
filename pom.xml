@@ -67,6 +67,14 @@
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>swing</id>
+                        <configuration>
+                            <mainClass>edu.unitec.microc.ui.VentanaMicroC</mainClass>
+                        </configuration>
+                    </execution>
+                </executions>
                 <configuration>
                     <mainClass>edu.unitec.microc.cli.AplicacionMicroC</mainClass>
                 </configuration>

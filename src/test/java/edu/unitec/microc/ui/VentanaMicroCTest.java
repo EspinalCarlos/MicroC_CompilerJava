@@ -1,0 +1,142 @@
+package edu.unitec.microc.ui;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.swing.*;
+import java.awt.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+class VentanaMicroCTest {
+    @TempDir
+    Path directorio;
+
+    @Test
+    void ejecutaLlvmRealDesdeLaVentanaCuandoEstaConfigurado() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        assumeTrue(System.getenv("MICROC_LLI") != null
+                        || Files.isRegularFile(Path.of(".idea", "microc-llvm", "ejecutar.py")),
+                "se necesita un ejecutor LLVM para la prueba de integración");
+        var ventana = enEdt(() -> {
+            VentanaMicroC.instalarNimbus();
+            return new VentanaMicroC();
+        });
+        try {
+            Path fuente = directorio.resolve("entrada.mc");
+            Files.writeString(fuente, """
+                    int main(void) {
+                        int numero;
+                        numero = scanf("%d");
+                        repeat { numero = numero + 1; } until (numero == 8);
+                        printf("%d", numero + (2 + 3 * 4));
+                        return 0;
+                    }
+                    """);
+            JButton ejecutar = enEdt(() -> {
+                ventana.cargar(fuente);
+                componentes(ventana, JTextArea.class).stream()
+                        .filter(area -> "entradaEstandar".equals(area.getName()))
+                        .findFirst().orElseThrow().setText("7\n");
+                JButton boton = componentes(ventana, JButton.class).stream()
+                        .filter(componente -> componente.getText() != null && componente.getText().contains("Ejecutar"))
+                        .findFirst().orElseThrow();
+                boton.doClick();
+                return boton;
+            });
+            esperar(ejecutar);
+            String salida = enEdt(() -> texto(componentes(ventana, JTabbedPane.class).getFirst(), 0));
+            assertTrue(salida.startsWith("22\n"), salida);
+            assertTrue(salida.contains("Código de salida: 0"), salida);
+        } finally {
+            enEdt(() -> { ventana.dispose(); return null; });
+        }
+    }
+
+    @Test
+    void cargaEjecutaYPresentaLasCuatroVistas() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        Path fuente = directorio.resolve("programa.mc");
+        Files.writeString(fuente, "int main(void) { printf(\"%d\", 2 + 3 * 4); return 0; }");
+        VentanaMicroC ventana = enEdt(() -> {
+            VentanaMicroC.instalarNimbus();
+            var marco = new VentanaMicroC((llvm, entrada) -> {
+                assertFalse(SwingUtilities.isEventDispatchThread());
+                assertTrue(llvm.contains("@printf"));
+                assertFalse(llvm.contains("mul i16"));
+                return "14\nCódigo de salida: 0\n";
+            });
+            marco.cargar(fuente);
+            marco.addNotify();
+            marco.validate();
+            return marco;
+        });
+        try {
+            JButton ejecutar = enEdt(() -> componentes(ventana, JButton.class).stream()
+                    .filter(boton -> boton.getText() != null && boton.getText().contains("Ejecutar"))
+                    .findFirst().orElseThrow());
+            enEdt(() -> { ejecutar.doClick(); return null; });
+            esperar(ejecutar);
+            enEdt(() -> {
+                assertEquals("Nimbus", UIManager.getLookAndFeel().getName());
+                var vistas = componentes(ventana, JTabbedPane.class).getFirst();
+                assertEquals(4, vistas.getTabCount());
+                assertTrue(texto(vistas, 0).contains("14"));
+                assertTrue(texto(vistas, 1).contains("define i32 @main"));
+                assertTrue(texto(vistas, 2).contains("Binaria"));
+                assertEquals("Programa", componentes(vistas.getComponentAt(3), JTree.class).getFirst()
+                        .getModel().getRoot().toString());
+                var editor = componentes(ventana, JTextArea.class).stream()
+                        .filter(area -> area.getText().startsWith("int main")).findFirst().orElseThrow();
+                assertEquals(SwingUtilities.convertPoint(editor, 0, 0, ventana).x,
+                        SwingUtilities.convertPoint(componentes(vistas.getComponentAt(0), JTextArea.class).getFirst(),
+                                0, 0, ventana).x, 8);
+                editor.setText("int main(void) { return 'x'; }");
+                ejecutar.doClick();
+                return null;
+            });
+            esperar(ejecutar);
+            enEdt(() -> {
+                var vistas = componentes(ventana, JTabbedPane.class).getFirst();
+                assertTrue(texto(vistas, 0).contains("error[semántico]"));
+                assertTrue(texto(vistas, 1).isEmpty());
+                return null;
+            });
+        } finally {
+            enEdt(() -> { ventana.dispose(); return null; });
+        }
+    }
+
+    private static void esperar(JButton boton) throws Exception {
+        long limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!enEdt(boton::isEnabled) && System.nanoTime() < limite) Thread.sleep(20);
+        assertTrue(enEdt(boton::isEnabled), "el trabajador no terminó");
+    }
+
+    private static String texto(JTabbedPane vistas, int indice) {
+        return componentes(vistas.getComponentAt(indice), JTextArea.class).getFirst().getText();
+    }
+
+    private static <T extends Component> List<T> componentes(Component raiz, Class<T> tipo) {
+        var resultado = new ArrayList<T>();
+        if (tipo.isInstance(raiz)) resultado.add(tipo.cast(raiz));
+        if (raiz instanceof Container contenedor) {
+            for (Component hijo : contenedor.getComponents()) resultado.addAll(componentes(hijo, tipo));
+        }
+        return resultado;
+    }
+
+    private static <T> T enEdt(java.util.concurrent.Callable<T> accion) throws Exception {
+        var tarea = new FutureTask<>(accion);
+        SwingUtilities.invokeAndWait(tarea);
+        return tarea.get();
+    }
+}

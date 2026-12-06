@@ -39,13 +39,12 @@ class AplicacionMicroCTest {
     }
 
     @Test
-    void reportaRuntimePendienteSinCrearArchivo() throws Exception {
+    void generaLlamadaPrintf() throws Exception {
         Path fuente = directorio.resolve("runtime.mc");
         Files.writeString(fuente, "int main(void) { printf(\"hola\"); return 0; }");
         var resultado = run(fuente.toString());
-        assertEquals(1, resultado.codigoSalida());
-        assertTrue(resultado.erroresEstandar().contains("error[LLVM]"));
-        assertFalse(Files.exists(directorio.resolve("runtime.ll")));
+        assertEquals(0, resultado.codigoSalida(), resultado.erroresEstandar());
+        assertTrue(Files.readString(directorio.resolve("runtime.ll")).contains("call i32 (ptr, ...) @printf"));
     }
 
     @Test
