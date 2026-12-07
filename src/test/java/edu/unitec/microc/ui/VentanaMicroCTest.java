@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -56,23 +57,29 @@ class VentanaMicroCTest {
             String salida = enEdt(() -> texto(componentes(ventana, JTabbedPane.class).getFirst(), 0));
             assertTrue(salida.startsWith("22\n"), salida);
             assertTrue(salida.contains("Código de salida: 0"), salida);
+            assertEquals(enEdt(() -> texto(componentes(ventana, JTabbedPane.class).getFirst(), 1)),
+                    Files.readString(directorio.resolve("entrada.ll")));
         } finally {
             enEdt(() -> { ventana.dispose(); return null; });
         }
     }
 
     @Test
-    void cargaEjecutaYPresentaLasVistas() throws Exception {
+    void compilaPresentaLasVistasYEjecutaLaVersionVigente() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         Path fuente = directorio.resolve("programa.mc");
+        Path archivoLlvm = directorio.resolve("programa.ll");
         Files.writeString(fuente, "int doble(int numero) { return numero * 2; } "
                 + "int main(void) { int total; total = 2 + 3 * 4; printf(\"%d\", total); return 0; }");
+        var ejecuciones = new AtomicInteger();
         VentanaMicroC ventana = enEdt(() -> {
             VentanaMicroC.instalarNimbus();
             var marco = new VentanaMicroC((llvm, entrada) -> {
                 assertFalse(SwingUtilities.isEventDispatchThread());
                 assertTrue(llvm.contains("@printf"));
-                assertFalse(llvm.contains("mul i16 3, 4"));
+                int intento = ejecuciones.incrementAndGet();
+                assertEquals(intento == 2, llvm.contains("mul i16 3, 4"));
+                assertEquals(intento == 1 ? "" : "7\n", entrada);
                 return "14\nCódigo de salida: 0\n";
             });
             marco.cargar(fuente);
@@ -84,13 +91,20 @@ class VentanaMicroCTest {
             JButton ejecutar = enEdt(() -> componentes(ventana, JButton.class).stream()
                     .filter(boton -> boton.getText() != null && boton.getText().contains("Ejecutar"))
                     .findFirst().orElseThrow());
-            enEdt(() -> { ejecutar.doClick(); return null; });
-            esperar(ejecutar);
+            JButton compilar = enEdt(() -> componentes(ventana, JButton.class).stream()
+                    .filter(boton -> "Compilar".equals(boton.getText()))
+                    .findFirst().orElseThrow());
+            enEdt(() -> { compilar.doClick(); return null; });
+            esperar(compilar);
+            assertEquals(enEdt(() -> texto(componentes(ventana, JTabbedPane.class).getFirst(), 1)),
+                    Files.readString(archivoLlvm));
             enEdt(() -> {
                 assertEquals("Nimbus", UIManager.getLookAndFeel().getName());
                 var vistas = componentes(ventana, JTabbedPane.class).getFirst();
                 assertEquals(4, vistas.getTabCount());
-                assertTrue(texto(vistas, 0).contains("14"));
+                assertEquals(0, ejecuciones.get());
+                assertEquals(1, vistas.getSelectedIndex());
+                assertTrue(texto(vistas, 0).contains("Compilación exitosa"));
                 assertTrue(texto(vistas, 1).contains("define i32 @main"));
                 assertTrue(texto(vistas, 2).contains("multiplicativeExpression"));
                 assertTrue(texto(vistas, 2).contains("├── "));
@@ -108,13 +122,42 @@ class VentanaMicroCTest {
                 assertEquals(SwingUtilities.convertPoint(editor, 0, 0, ventana).x,
                         SwingUtilities.convertPoint(componentes(vistas.getComponentAt(0), JTextArea.class).getFirst(),
                                 0, 0, ventana).x, 8);
-                editor.setText("int main(void) { return 'x'; }");
                 ejecutar.doClick();
+                assertFalse(compilar.isEnabled());
                 return null;
             });
             esperar(ejecutar);
             enEdt(() -> {
                 var vistas = componentes(ventana, JTabbedPane.class).getFirst();
+                assertEquals(1, ejecuciones.get());
+                assertEquals(0, vistas.getSelectedIndex());
+                assertTrue(texto(vistas, 0).startsWith("14"), texto(vistas, 0));
+                componentes(ventana, JCheckBox.class).getFirst().setSelected(false);
+                componentes(ventana, JTextArea.class).stream()
+                        .filter(area -> "entradaEstandar".equals(area.getName()))
+                        .findFirst().orElseThrow().setText("7\n");
+                ejecutar.doClick();
+                return null;
+            });
+            esperar(ejecutar);
+            String llvmActualizado = Files.readString(archivoLlvm);
+            assertTrue(llvmActualizado.contains("mul i16 3, 4"));
+            enEdt(() -> {
+                var vistas = componentes(ventana, JTabbedPane.class).getFirst();
+                assertEquals(2, ejecuciones.get());
+                assertTrue(texto(vistas, 0).startsWith("14"), texto(vistas, 0));
+                assertTrue(texto(vistas, 1).contains("mul i16 3, 4"));
+                componentes(ventana, JTextArea.class).stream()
+                        .filter(area -> area.getText().startsWith("int doble"))
+                        .findFirst().orElseThrow().setText("int main(void) { return 'x'; }");
+                ejecutar.doClick();
+                return null;
+            });
+            esperar(ejecutar);
+            assertEquals(llvmActualizado, Files.readString(archivoLlvm));
+            enEdt(() -> {
+                var vistas = componentes(ventana, JTabbedPane.class).getFirst();
+                assertEquals(2, ejecuciones.get());
                 assertTrue(texto(vistas, 0).startsWith("programa.mc:1:"));
                 assertTrue(texto(vistas, 0).contains("error[semántico]"));
                 assertTrue(texto(vistas, 1).isEmpty());

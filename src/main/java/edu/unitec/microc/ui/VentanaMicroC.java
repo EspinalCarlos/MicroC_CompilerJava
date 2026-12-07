@@ -15,13 +15,10 @@ import edu.unitec.microc.diagnostics.ExcepcionCompilacion;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import javax.swing.tree.DefaultMutableTreeNode;
 import java.awt.*;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.concurrent.ExecutionException;
 
 public final class VentanaMicroC extends JFrame {
@@ -39,6 +36,7 @@ public final class VentanaMicroC extends JFrame {
             return false;
         }
     };
+    private final JButton compilar = new JButton("Compilar");
     private final JButton ejecutar = new JButton("▶ Ejecutar");
     private final JCheckBox plegar = new JCheckBox("Plegar constantes", true);
     private final JLabel archivo = new JLabel("Sin archivo");
@@ -46,6 +44,7 @@ public final class VentanaMicroC extends JFrame {
     private final JMenuItem exportar = new JMenuItem("Exportar LLVM…");
     private final Ejecucion ejecucion;
     private Path rutaFuente;
+    private VistasCompiladas ultimaCompilacion;
 
     @FunctionalInterface
     interface Ejecucion {
@@ -73,7 +72,8 @@ public final class VentanaMicroC extends JFrame {
         setJMenuBar(barra);
         abrir.addActionListener(evento -> abrirActionPerformed());
         exportar.addActionListener(evento -> exportarActionPerformed());
-        ejecutar.addActionListener(evento -> ejecutarActionPerformed());
+        compilar.addActionListener(evento -> compilarActionPerformed(false));
+        ejecutar.addActionListener(evento -> compilarActionPerformed(true));
         recientes.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override public void mouseClicked(java.awt.event.MouseEvent evento) {
                 if (evento.getClickCount() == 2 && recientes.getSelectedValue() != null) cargar(recientes.getSelectedValue());
@@ -92,6 +92,7 @@ public final class VentanaMicroC extends JFrame {
         var codigo = new JScrollPane(editor);
         var controles = new JPanel(new FlowLayout(FlowLayout.TRAILING, 8, 0));
         controles.add(plegar);
+        controles.add(compilar);
         controles.add(ejecutar);
         var cabecera = new JPanel(new BorderLayout(10, 0));
         cabecera.add(archivo, BorderLayout.CENTER);
@@ -180,7 +181,37 @@ public final class VentanaMicroC extends JFrame {
         }
     }
 
-    private record VistasCompiladas(String llvm, DefaultMutableTreeNode arbol, ResultadoCompilacion programa) {}
+    private record Fuente(String codigo, Path ruta, boolean optimizar) {
+        String nombre() {
+            return ruta == null ? "editor.mc" : ruta.getFileName().toString();
+        }
+
+        Path destinoLlvm() {
+            if (ruta == null) return null;
+            String nombre = nombre();
+            int punto = nombre.lastIndexOf('.');
+            String base = punto > 0 ? nombre.substring(0, punto) : nombre;
+            return ruta.resolveSibling(base + ".ll");
+        }
+    }
+
+    private record VistasCompiladas(Fuente fuente, String llvm, String arbol, ResultadoCompilacion programa,
+                                    String errorGuardado) {}
+
+    private static String guardarLlvmJuntoALaFuente(Fuente fuente, String modulo) {
+        Path destino = fuente.destinoLlvm();
+        if (destino == null) return null;
+        try {
+            if (destino.equals(fuente.ruta())
+                    || (Files.exists(destino) && Files.isSameFile(fuente.ruta(), destino))) {
+                throw new IOException("la salida LLVM debe ser distinta al archivo fuente");
+            }
+            Files.writeString(destino, modulo);
+            return null;
+        } catch (IOException excepcion) {
+            return "No se pudo guardar " + destino.getFileName() + ". Puedes usar Archivo → Exportar LLVM.\n";
+        }
+    }
 
     private void mostrarSimbolos(ResultadoCompilacion programa) {
         agregarSimbolos("Global", programa.simbolos().global());
@@ -214,37 +245,72 @@ public final class VentanaMicroC extends JFrame {
         }
     }
 
-    private void ejecutarActionPerformed() {
-        String fuente = editor.getText();
-        String nombre = rutaFuente == null ? "editor.mc" : rutaFuente.getFileName().toString();
+    private void compilarActionPerformed(boolean ejecutarDespues) {
+        var fuente = new Fuente(editor.getText(), rutaFuente, plegar.isSelected());
         String datos = entrada.getText();
-        boolean optimizar = plegar.isSelected();
-        ejecutar.setEnabled(false);
-        abrir.setEnabled(false);
-        recientes.setEnabled(false);
+        habilitarAcciones(false);
+        vistas.setSelectedIndex(0);
+        if (ejecutarDespues && ultimaCompilacion != null && ultimaCompilacion.errorGuardado() == null
+                && ultimaCompilacion.fuente().equals(fuente)) {
+            ejecutarLlvm(ultimaCompilacion, datos);
+            return;
+        }
+        ultimaCompilacion = null;
         exportar.setEnabled(false);
         llvm.setText("");
         ast.setText("");
         modeloSimbolos.setRowCount(0);
-        vistas.setSelectedIndex(0);
         salida.setText("Compilando…\n");
-        new SwingWorker<String, VistasCompiladas>() {
-            @Override protected String doInBackground() throws Exception {
-                var programa = new CompiladorMicroC().compile(fuente, nombre);
-                String modulo = new GeneradorLlvm().generar(programa, optimizar);
-                publish(new VistasCompiladas(modulo, VistaAst.arbol(programa.arbol()), programa));
-                return ejecucion.ejecutar(modulo, datos);
+        new SwingWorker<VistasCompiladas, Void>() {
+            @Override protected VistasCompiladas doInBackground() {
+                var programa = new CompiladorMicroC().compile(fuente.codigo(), fuente.nombre());
+                String modulo = new GeneradorLlvm().generar(programa, fuente.optimizar());
+                String arbol = VistaAst.texto(VistaAst.arbol(programa.arbol()));
+                String errorGuardado = guardarLlvmJuntoALaFuente(fuente, modulo);
+                return new VistasCompiladas(fuente, modulo, arbol, programa, errorGuardado);
             }
 
-            @Override protected void process(List<VistasCompiladas> resultados) {
-                if (isCancelled()) return;
-                var resultado = resultados.getLast();
-                llvm.setText(resultado.llvm());
-                llvm.setCaretPosition(0);
-                ast.setText(VistaAst.texto(resultado.arbol()));
-                ast.setCaretPosition(0);
-                mostrarSimbolos(resultado.programa());
-                exportar.setEnabled(true);
+            @Override protected void done() {
+                try {
+                    ultimaCompilacion = get();
+                    llvm.setText(ultimaCompilacion.llvm());
+                    llvm.setCaretPosition(0);
+                    ast.setText(ultimaCompilacion.arbol());
+                    ast.setCaretPosition(0);
+                    mostrarSimbolos(ultimaCompilacion.programa());
+                    exportar.setEnabled(true);
+                    if (ejecutarDespues) {
+                        ejecutarLlvm(ultimaCompilacion, datos);
+                        return;
+                    }
+                    salida.setText("Compilación exitosa.\n");
+                    if (ultimaCompilacion.errorGuardado() == null) {
+                        if (fuente.destinoLlvm() != null) {
+                            salida.append("LLVM guardado en " + fuente.destinoLlvm().getFileName() + ".\n");
+                        }
+                        vistas.setSelectedIndex(1);
+                    } else {
+                        salida.append(ultimaCompilacion.errorGuardado());
+                    }
+                } catch (InterruptedException excepcion) {
+                    Thread.currentThread().interrupt();
+                    salida.setText("Compilación interrumpida.");
+                } catch (ExecutionException excepcion) {
+                    Throwable causa = excepcion.getCause();
+                    salida.setText(causa instanceof ExcepcionCompilacion ? causa.getMessage()
+                            : "Error de compilación: " + causa.getMessage());
+                }
+                salida.setCaretPosition(0);
+                habilitarAcciones(true);
+            }
+        }.execute();
+    }
+
+    private void ejecutarLlvm(VistasCompiladas compilacion, String datos) {
+        salida.setText("Ejecutando…\n");
+        new SwingWorker<String, Void>() {
+            @Override protected String doInBackground() throws Exception {
+                return ejecucion.ejecutar(compilacion.llvm(), datos);
             }
 
             @Override protected void done() {
@@ -254,17 +320,23 @@ public final class VentanaMicroC extends JFrame {
                     Thread.currentThread().interrupt();
                     salida.setText("Ejecución interrumpida.");
                 } catch (ExecutionException excepcion) {
-                    Throwable causa = excepcion.getCause();
-                    salida.setText(causa instanceof ExcepcionCompilacion ? causa.getMessage()
-                            : "Error de ejecución: " + causa.getMessage());
+                    salida.setText("Error de ejecución: " + excepcion.getCause().getMessage());
                 } finally {
+                    if (compilacion.errorGuardado() != null) {
+                        salida.append("\n" + compilacion.errorGuardado());
+                    }
                     salida.setCaretPosition(0);
-                    ejecutar.setEnabled(true);
-                    abrir.setEnabled(true);
-                    recientes.setEnabled(true);
+                    habilitarAcciones(true);
                 }
             }
         }.execute();
+    }
+
+    private void habilitarAcciones(boolean habilitadas) {
+        compilar.setEnabled(habilitadas);
+        ejecutar.setEnabled(habilitadas);
+        abrir.setEnabled(habilitadas);
+        recientes.setEnabled(habilitadas);
     }
 
     public static void main(String[] argumentos) {
