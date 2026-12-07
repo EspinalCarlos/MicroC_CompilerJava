@@ -160,7 +160,7 @@ class AnalizadorLexicoTest {
     }
 
     private List<Token> lex(String fuente) {
-        AnalizadorLexicoValidado analizadorLexico = new AnalizadorLexicoValidado(CharStreams.fromString(fuente, "prueba.mc"));
+        MicroCLexer analizadorLexico = new MicroCLexer(CharStreams.fromString(fuente, "prueba.mc"));
         analizadorLexico.removeErrorListeners();
         analizadorLexico.addErrorListener(new EscuchaErrores("prueba.mc", ClaseDiagnostico.LEXICAL));
         CommonTokenStream listaTokens = new CommonTokenStream(analizadorLexico);

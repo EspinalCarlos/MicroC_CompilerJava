@@ -1,7 +1,7 @@
 package edu.unitec.microc.compiler;
 
+import edu.unitec.microc.antlr.MicroCLexer;
 import edu.unitec.microc.antlr.MicroCParser;
-import edu.unitec.microc.antlr.AnalizadorLexicoValidado;
 import edu.unitec.microc.symbols.TablaSimbolos;
 import edu.unitec.microc.diagnostics.ClaseDiagnostico;
 import edu.unitec.microc.diagnostics.EscuchaErrores;
@@ -15,7 +15,7 @@ public final class CompiladorMicroC {
         Objects.requireNonNull(fuente, "source");
         Objects.requireNonNull(nombreFuente, "sourceName");
 
-        AnalizadorLexicoValidado analizadorLexico = new AnalizadorLexicoValidado(CharStreams.fromString(fuente, nombreFuente));
+        MicroCLexer analizadorLexico = new MicroCLexer(CharStreams.fromString(fuente, nombreFuente));
         analizadorLexico.removeErrorListeners();
         analizadorLexico.addErrorListener(new EscuchaErrores(nombreFuente, ClaseDiagnostico.LEXICAL));
 

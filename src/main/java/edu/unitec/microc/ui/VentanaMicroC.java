@@ -216,7 +216,7 @@ public final class VentanaMicroC extends JFrame {
 
     private void ejecutarActionPerformed() {
         String fuente = editor.getText();
-        String nombre = rutaFuente == null ? "editor.mc" : rutaFuente.toString();
+        String nombre = rutaFuente == null ? "editor.mc" : rutaFuente.getFileName().toString();
         String datos = entrada.getText();
         boolean optimizar = plegar.isSelected();
         ejecutar.setEnabled(false);

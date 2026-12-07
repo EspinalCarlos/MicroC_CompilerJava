@@ -115,6 +115,7 @@ class VentanaMicroCTest {
             esperar(ejecutar);
             enEdt(() -> {
                 var vistas = componentes(ventana, JTabbedPane.class).getFirst();
+                assertTrue(texto(vistas, 0).startsWith("programa.mc:1:"));
                 assertTrue(texto(vistas, 0).contains("error[semántico]"));
                 assertTrue(texto(vistas, 1).isEmpty());
                 assertEquals(0, componentes(vistas.getComponentAt(3), JTable.class).getFirst().getRowCount());
