@@ -1,43 +1,22 @@
 package edu.unitec.microc.ui;
 
-import edu.unitec.microc.ast.ArbolSintactico.Nodo;
+import edu.unitec.microc.antlr.MicroCParser;
+import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.tree.ParseTree;
 
 import javax.swing.tree.DefaultMutableTreeNode;
-import java.lang.reflect.RecordComponent;
-import java.util.List;
 
 final class VistaAst {
     private VistaAst() {}
 
-    static DefaultMutableTreeNode arbol(Nodo nodo) {
-        var raiz = new DefaultMutableTreeNode(nodo.getClass().getSimpleName());
-        for (RecordComponent campo : nodo.getClass().getRecordComponents()) {
-            if (campo.getName().equals("rango")) continue;
-            try {
-                agregar(raiz, campo.getName(), campo.getAccessor().invoke(nodo));
-            } catch (ReflectiveOperationException excepcion) {
-                throw new IllegalStateException("No se pudo leer el AST", excepcion);
-            }
+    static DefaultMutableTreeNode arbol(ParseTree nodo) {
+        String nombre = nodo instanceof ParserRuleContext contexto
+                ? MicroCParser.ruleNames[contexto.getRuleIndex()] : nodo.getText();
+        var raiz = new DefaultMutableTreeNode(nombre);
+        for (int indice = 0; indice < nodo.getChildCount(); indice++) {
+            raiz.add(arbol(nodo.getChild(indice)));
         }
         return raiz;
-    }
-
-    private static void agregar(DefaultMutableTreeNode padre, String nombre, Object valor) {
-        if (valor == null) return;
-        if (valor instanceof Nodo nodo) {
-            var hijo = arbol(nodo);
-            hijo.setUserObject(nombre + ": " + hijo.getUserObject());
-            padre.add(hijo);
-        } else if (valor instanceof List<?> lista) {
-            if (lista.isEmpty()) return;
-            var grupo = new DefaultMutableTreeNode(nombre);
-            for (Object elemento : lista) {
-                grupo.add(elemento instanceof Nodo nodo ? arbol(nodo) : new DefaultMutableTreeNode(elemento));
-            }
-            padre.add(grupo);
-        } else {
-            padre.add(new DefaultMutableTreeNode(nombre + ": " + valor));
-        }
     }
 
     static String texto(DefaultMutableTreeNode raiz) {

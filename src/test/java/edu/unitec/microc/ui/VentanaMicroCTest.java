@@ -92,7 +92,7 @@ class VentanaMicroCTest {
                 assertEquals(4, vistas.getTabCount());
                 assertTrue(texto(vistas, 0).contains("14"));
                 assertTrue(texto(vistas, 1).contains("define i32 @main"));
-                assertTrue(texto(vistas, 2).contains("Binaria"));
+                assertTrue(texto(vistas, 2).contains("multiplicativeExpression"));
                 assertTrue(texto(vistas, 2).contains("├── "));
                 assertTrue(texto(vistas, 2).contains("└── "));
                 assertEquals("Tabla de símbolos", vistas.getTitleAt(3));

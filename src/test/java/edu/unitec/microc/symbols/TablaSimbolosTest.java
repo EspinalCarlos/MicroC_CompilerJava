@@ -1,6 +1,7 @@
 package edu.unitec.microc.symbols;
 
-import edu.unitec.microc.ast.ArbolSintactico;
+import edu.unitec.microc.antlr.MicroCParser.*;
+import static edu.unitec.microc.antlr.MicroCParser.*;
 import edu.unitec.microc.compiler.CompiladorMicroC;
 import edu.unitec.microc.diagnostics.*;
 import edu.unitec.microc.types.TipoMicroC;
@@ -13,10 +14,11 @@ class TablaSimbolosTest {
     @Test
     void storesTypesAndResolvesNearestDeclaration() {
         var resultado = compilador.compile("int x; int main(void) { char x; { x = 'a'; } return 0; }", "scope.mc");
-        ArbolSintactico.Funcion main = (ArbolSintactico.Funcion) resultado.ast().declaraciones().get(1);
-        ArbolSintactico.Bloque bloque = (ArbolSintactico.Bloque) main.cuerpo().sentencias().getFirst();
-        ArbolSintactico.Nombre nombre = (ArbolSintactico.Nombre) ((ArbolSintactico.Asignacion) ((ArbolSintactico.SentenciaExpresion) bloque.sentencias().getFirst()).expresion()).destino();
-        Ambito local = resultado.simbolos().scopeOf(main.cuerpo());
+        FunctionDefinitionContext main = (FunctionDefinitionContext) resultado.arbol().externalDeclaration().get(1);
+        BlockStatementContext bloque = (BlockStatementContext) main.functionBody().statement(0);
+        var asignacion = ((ExpressionStatementContext) bloque.statement(0)).expression();
+        var nombre = expresionReal(asignacion.izquierda);
+        Ambito local = resultado.simbolos().scopeOf(main.functionBody());
         assertSame(local, resultado.simbolos().scopeOf(bloque).padre());
         assertSame(local.resolveLocal("x"), resultado.simbolos().bindingOf(nombre));
         assertEquals(TipoMicroC.CHAR, resultado.simbolos().bindingOf(nombre).tipo());
@@ -30,8 +32,8 @@ class TablaSimbolosTest {
         SimboloFuncion f = (SimboloFuncion) resultado.simbolos().global().resolve("f");
         assertTrue(f.definida());
         assertEquals(java.util.List.of(TipoMicroC.INT), f.tiposParametros());
-        ArbolSintactico.Funcion definicion = (ArbolSintactico.Funcion) resultado.ast().declaraciones().get(1);
-        ArbolSintactico.Llamada llamada = (ArbolSintactico.Llamada) ((ArbolSintactico.Retorno) definicion.cuerpo().sentencias().getFirst()).valor();
+        FunctionDefinitionContext definicion = (FunctionDefinitionContext) resultado.arbol().externalDeclaration().get(1);
+        var llamada = expresionReal(((ReturnStatementContext) definicion.functionBody().statement(0)).expression());
         assertSame(f, resultado.simbolos().bindingOf(llamada));
     }
 

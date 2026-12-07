@@ -2,7 +2,6 @@ package edu.unitec.microc.compiler;
 
 import edu.unitec.microc.antlr.MicroCParser;
 import edu.unitec.microc.antlr.AnalizadorLexicoValidado;
-import edu.unitec.microc.ast.ConstructorAst;
 import edu.unitec.microc.symbols.TablaSimbolos;
 import edu.unitec.microc.diagnostics.ClaseDiagnostico;
 import edu.unitec.microc.diagnostics.EscuchaErrores;
@@ -28,10 +27,9 @@ public final class CompiladorMicroC {
 
         listaTokens.fill();
         int cantidadTokensSinFin = Math.max(0, listaTokens.size() - 1);
-        var ast = new ConstructorAst(nombreFuente).visitCompilationUnit(arbol);
-        var simbolos = new TablaSimbolos(ast);
-        new AnalizadorSemantico(simbolos).analizar(ast);
-        return new ResultadoCompilacion(nombreFuente, cantidadTokensSinFin, ast, simbolos);
+        var simbolos = new TablaSimbolos(arbol);
+        new AnalizadorSemantico(simbolos).analizar(arbol);
+        return new ResultadoCompilacion(nombreFuente, cantidadTokensSinFin, arbol, simbolos);
     }
 }
 

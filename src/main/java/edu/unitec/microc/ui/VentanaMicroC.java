@@ -3,7 +3,9 @@ package edu.unitec.microc.ui;
 import edu.unitec.microc.compiler.CompiladorMicroC;
 import edu.unitec.microc.compiler.GeneradorLlvm;
 import edu.unitec.microc.compiler.ResultadoCompilacion;
-import edu.unitec.microc.ast.ArbolSintactico.Funcion;
+import edu.unitec.microc.antlr.MicroCParser.GlobalVariableContext;
+import edu.unitec.microc.antlr.MicroCParser.FunctionDefinitionContext;
+import static edu.unitec.microc.antlr.MicroCParser.nombre;
 import edu.unitec.microc.symbols.Ambito;
 import edu.unitec.microc.symbols.SimboloFuncion;
 import edu.unitec.microc.symbols.SimboloVariable;
@@ -112,7 +114,7 @@ public final class VentanaMicroC extends JFrame {
 
         vistas.addTab("Output", new JScrollPane(salida));
         vistas.addTab("LLVM", new JScrollPane(llvm));
-        vistas.addTab("AST en texto", new JScrollPane(ast));
+        vistas.addTab("Árbol ANTLR", new JScrollPane(ast));
         var tablaSimbolos = new JTable(modeloSimbolos);
         tablaSimbolos.setAutoCreateRowSorter(true);
         tablaSimbolos.setFillsViewportHeight(true);
@@ -138,7 +140,7 @@ public final class VentanaMicroC extends JFrame {
     }
 
     private void abrirActionPerformed() {
-        var selector = new JFileChooser();
+        var selector = new JFileChooser(Path.of("").toAbsolutePath().normalize().toFile());
         selector.setFileFilter(new FileNameExtensionFilter("Micro-C (*.mc)", "mc"));
         if (selector.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) cargar(selector.getSelectedFile().toPath());
     }
@@ -182,10 +184,10 @@ public final class VentanaMicroC extends JFrame {
 
     private void mostrarSimbolos(ResultadoCompilacion programa) {
         agregarSimbolos("Global", programa.simbolos().global());
-        for (var declaracion : programa.ast().declaraciones()) {
-            if (declaracion instanceof Funcion funcion) {
-                String ambito = funcion.nombre() + (funcion.isDefinition() ? "" : " (prototipo)");
-                agregarSimbolos(ambito, programa.simbolos().scopeOf(funcion));
+        for (var declaracion : programa.arbol().externalDeclaration()) {
+            if (!(declaracion instanceof GlobalVariableContext)) {
+                String ambito = nombre(declaracion) + (declaracion instanceof FunctionDefinitionContext ? "" : " (prototipo)");
+                agregarSimbolos(ambito, programa.simbolos().scopeOf(declaracion));
             }
         }
     }
@@ -230,7 +232,7 @@ public final class VentanaMicroC extends JFrame {
             @Override protected String doInBackground() throws Exception {
                 var programa = new CompiladorMicroC().compile(fuente, nombre);
                 String modulo = new GeneradorLlvm().generar(programa, optimizar);
-                publish(new VistasCompiladas(modulo, VistaAst.arbol(programa.ast()), programa));
+                publish(new VistasCompiladas(modulo, VistaAst.arbol(programa.arbol()), programa));
                 return ejecucion.ejecutar(modulo, datos);
             }
 

@@ -1,6 +1,8 @@
 package edu.unitec.microc.compiler;
 
-import edu.unitec.microc.ast.ArbolSintactico.*;
+import edu.unitec.microc.antlr.MicroCParser.*;
+import static edu.unitec.microc.antlr.MicroCParser.*;
+import org.antlr.v4.runtime.ParserRuleContext;
 import edu.unitec.microc.symbols.SimboloFuncion;
 import edu.unitec.microc.symbols.Simbolo;
 import edu.unitec.microc.symbols.TablaSimbolos;
@@ -23,13 +25,13 @@ public final class GeneradorLlvm {
         var declaradas = new HashSet<String>();
         var runtime = new HashSet<String>();
         var tabla = programa.simbolos();
-        for (Declaracion declaracion : programa.ast().declaraciones()) {
-            if (declaracion instanceof Funcion funcion) {
-                var simbolo = (SimboloFuncion) tabla.global().resolveLocal(funcion.nombre());
-                if (!funcion.isDefinition()) {
-                    if (!simbolo.definida() && declaradas.add(funcion.nombre())
-                            && !TablaSimbolos.esFuncionRuntime(funcion.nombre())) {
-                        String firma = "declare " + tipo(simbolo.tipo()) + " @" + nombre(funcion.nombre())
+        for (ExternalDeclarationContext declaracion : programa.arbol().externalDeclaration()) {
+            if (!(declaracion instanceof GlobalVariableContext)) {
+                var simbolo = (SimboloFuncion) tabla.global().resolveLocal(edu.unitec.microc.antlr.MicroCParser.nombre(declaracion));
+                if (!(declaracion instanceof FunctionDefinitionContext funcion)) {
+                    if (!simbolo.definida() && declaradas.add(simbolo.nombre())
+                            && !TablaSimbolos.esFuncionRuntime(simbolo.nombre())) {
+                        String firma = "declare " + tipo(simbolo.tipo()) + " @" + nombre(simbolo.nombre())
                                 + "(" + parametros(simbolo, false) + ")\n";
                         modulo.append(firma);
                     }
@@ -37,7 +39,8 @@ public final class GeneradorLlvm {
                     modulo.append(new FuncionLlvm(tabla, cadenas, runtime, plegarConstantes).generar(funcion, simbolo));
                 }
             } else {
-                for (String variable : ((Variables) declaracion).nombres()) {
+                for (var identificador : ((GlobalVariableContext) declaracion).variableDeclaration().IDENTIFIER()) {
+                    String variable = identificador.getText();
                     var simbolo = tabla.global().resolveLocal(variable);
                     modulo.append('@').append(nombre(variable)).append(" = global ")
                             .append(tipo(simbolo.tipo())).append(" 0\n");
@@ -107,73 +110,75 @@ public final class GeneradorLlvm {
             this.runtime = runtime;
         }
 
-        String generar(Funcion funcion, SimboloFuncion simbolo) {
-            codigo.append("define ").append(tipo(simbolo.tipo())).append(" @").append(nombre(funcion.nombre()))
+        String generar(FunctionDefinitionContext funcion, SimboloFuncion simbolo) {
+            codigo.append("define ").append(tipo(simbolo.tipo())).append(" @").append(nombre(simbolo.nombre()))
                     .append("(").append(parametros(simbolo, true)).append(") {\nentrada:\n");
-            var ambito = tabla.scopeOf(funcion.cuerpo());
-            for (int indice = 0; indice < funcion.parametros().size(); indice++) {
-                var parametro = ambito.resolveLocal(funcion.parametros().get(indice).nombre());
+            var ambito = tabla.scopeOf(funcion.functionBody());
+            var parametros = funcion.definitionParameters().scalarParameter();
+            for (int indice = 0; indice < parametros.size(); indice++) {
+                var parametro = ambito.resolveLocal(nombreParametro(parametros.get(indice)));
                 String direccion = reservar(parametro);
                 instruccion("store " + tipo(parametro.tipo()) + " %arg" + indice + ", ptr " + direccion);
             }
-            for (Variables declaracion : funcion.cuerpo().declaraciones()) {
-                for (String variable : declaracion.nombres()) reservar(ambito.resolveLocal(variable));
+            for (VariableDeclarationContext declaracion : funcion.functionBody().variableDeclaration()) {
+                for (var identificador : declaracion.IDENTIFIER()) reservar(ambito.resolveLocal(identificador.getText()));
             }
             int inicioCuerpo = codigo.length();
             retorno = simbolo.tipo();
-            sentencias(funcion.cuerpo().sentencias());
+            sentencias(funcion.functionBody().statement());
             if (!terminado) {
                 if (simbolo.tipo() == TipoMicroC.VOID) instruccion("ret void");
-                else if (funcion.nombre().equals("main")) instruccion("ret " + tipo(simbolo.tipo()) + " 0");
+                else if (simbolo.nombre().equals("main")) instruccion("ret " + tipo(simbolo.tipo()) + " 0");
                 else instruccion("unreachable");
             }
             return codigo.insert(inicioCuerpo, reservas).append("}\n\n").toString();
         }
 
-        private void sentencias(List<Sentencia> sentencias) {
-            for (Sentencia sentencia : sentencias) {
+        private void sentencias(List<StatementContext> sentencias) {
+            for (StatementContext sentencia : sentencias) {
                 if (terminado) break;
                 emitir(sentencia);
             }
         }
 
-        private void emitir(Sentencia sentencia) {
+        private void emitir(StatementContext sentencia) {
             switch (sentencia) {
-                case Bloque bloque -> sentencias(bloque.sentencias());
-                case SentenciaExpresion simple -> expresion(simple.expresion());
-                case Retorno devolver -> {
-                    if (devolver.valor() == null) cerrar("ret void");
-                    else cerrar("ret " + tipo(retorno) + " " + expresion(devolver.valor()));
+                case BlockStatementContext bloque -> sentencias(bloque.statement());
+                case ExpressionStatementContext simple -> expresion(simple.expression());
+                case ReturnStatementContext devolver -> {
+                    if (devolver.expression() == null) cerrar("ret void");
+                    else cerrar("ret " + tipo(retorno) + " " + expresion(devolver.expression()));
                 }
-                case Condicional condicional -> condicional(condicional);
-                case Mientras ciclo -> ciclo(ciclo.cuerpo(), ciclo.condicion(), false);
-                case RepetirHasta ciclo -> ciclo(ciclo.cuerpo(), ciclo.condicion(), true);
-                case Interrupcion salto -> saltar(ciclos.getFirst().salida());
-                case Continuacion salto -> saltar(ciclos.getFirst().condicion());
+                case IfStatementContext condicional -> condicional(condicional);
+                case WhileStatementContext ciclo -> ciclo(ciclo.statement(), ciclo.expression(), false);
+                case RepeatStatementContext ciclo -> ciclo(ciclo.statement(), ciclo.expression(), true);
+                case BreakStatementContext salto -> saltar(ciclos.getFirst().salida());
+                case ContinueStatementContext salto -> saltar(ciclos.getFirst().condicion());
+                default -> throw new IllegalStateException("sentencia inesperada: " + sentencia.getText());
             }
         }
 
-        private void condicional(Condicional condicional) {
+        private void condicional(IfStatementContext condicional) {
             String entonces = etiqueta("entonces");
             String fin = etiqueta("fin.si");
-            String alternativa = condicional.ramaSino() == null ? fin : etiqueta("sino");
-            bifurcar(condicional.condicion(), entonces, alternativa);
+            String alternativa = condicional.statement(1) == null ? fin : etiqueta("sino");
+            bifurcar(condicional.expression(), entonces, alternativa);
             abrir(entonces);
-            emitir(condicional.ramaEntonces());
+            emitir(condicional.statement(0));
             boolean sigueEntonces = !terminado;
             if (sigueEntonces) saltar(fin);
-            if (condicional.ramaSino() == null) {
+            if (condicional.statement(1) == null) {
                 abrir(fin);
                 return;
             }
             abrir(alternativa);
-            emitir(condicional.ramaSino());
+            emitir(condicional.statement(1));
             boolean sigueSino = !terminado;
             if (sigueSino) saltar(fin);
             if (sigueEntonces || sigueSino) abrir(fin);
         }
 
-        private void ciclo(Sentencia cuerpo, Expresion condicion, boolean repetir) {
+        private void ciclo(StatementContext cuerpo, ParserRuleContext condicion, boolean repetir) {
             String prueba = etiqueta("prueba");
             String inicio = etiqueta("cuerpo");
             String salida = etiqueta("fin.ciclo");
@@ -188,7 +193,7 @@ public final class GeneradorLlvm {
             abrir(salida);
         }
 
-        private void bifurcar(Expresion condicion, String verdadera, String falsa) {
+        private void bifurcar(ParserRuleContext condicion, String verdadera, String falsa) {
             TipoMicroC tipoCondicion = tipoExpresion(condicion);
             String valor = expresion(condicion);
             String cero = tipoCondicion == TipoMicroC.CHAR_POINTER ? "null" : "0";
@@ -214,31 +219,33 @@ public final class GeneradorLlvm {
             terminado = true;
         }
 
-        private String expresion(Expresion expresion) {
-            if (plegarConstantes && (expresion instanceof Binaria || expresion instanceof Unaria)) {
+        private String expresion(ParserRuleContext expresion) {
+            expresion = expresionReal(expresion);
+            if (plegarConstantes && (esBinaria(expresion) || expresion instanceof UnaryFactorContext)) {
                 Short constante = PlegadoConstantes.evaluar(expresion);
                 if (constante != null) return constante.toString();
             }
             return switch (expresion) {
-                case LiteralEntero entero -> Short.toString(PlegadoConstantes.entero(entero));
-                case LiteralCaracter caracter -> Integer.toString(caracter.texto().codePointAt(1));
-                case LiteralCadena cadena -> cadena(cadena);
-                case Nombre variable -> {
+                case IntegerFactorContext entero -> Short.toString(PlegadoConstantes.entero(entero));
+                case CharacterFactorContext caracter -> Integer.toString(caracter.getText().codePointAt(1));
+                case StringFactorContext cadena -> cadena(cadena);
+                case NameFactorContext variable -> {
                     Simbolo simbolo = tabla.bindingOf(variable);
                     yield temporal("load " + tipo(simbolo.tipo()) + ", ptr " + direccion(simbolo));
                 }
-                case Asignacion asignacion -> {
-                    Simbolo simbolo = tabla.bindingOf(asignacion.destino());
-                    String valor = expresion(asignacion.valor());
+                case ExpressionContext asignacion -> {
+                    Simbolo simbolo = tabla.bindingOf(expresionReal(asignacion.izquierda));
+                    String valor = expresion(asignacion.derecha);
                     instruccion("store " + tipo(simbolo.tipo()) + " " + valor + ", ptr " + direccion(simbolo));
                     yield valor;
                 }
-                case Llamada llamada -> llamada(llamada);
-                case Unaria unaria -> {
-                    String operando = expresion(unaria.operando());
-                    yield unaria.operador().equals("+") ? operando : temporal("sub i16 0, " + operando);
+                case CallFactorContext llamada -> llamada(llamada);
+                case UnaryFactorContext unaria -> {
+                    String operando = expresion(unaria.factor());
+                    yield operador(unaria).equals("+") ? operando : temporal("sub i16 0, " + operando);
                 }
-                case Binaria binaria -> binaria(binaria);
+                case ParserRuleContext binaria when esBinaria(binaria) -> binaria(binaria);
+                default -> throw new IllegalStateException("expresion inesperada: " + expresion.getText());
             };
         }
 
@@ -252,14 +259,14 @@ public final class GeneradorLlvm {
             return locales.getOrDefault(simbolo, "@" + nombre(simbolo.nombre()));
         }
 
-        private String llamada(Llamada llamada) {
+        private String llamada(CallFactorContext llamada) {
             var funcion = (SimboloFuncion) tabla.bindingOf(llamada);
             if (!funcion.definida() && TablaSimbolos.esFuncionRuntime(funcion.nombre())) {
                 return llamadaRuntime(llamada);
             }
             var argumentos = new ArrayList<String>();
-            for (int indice = 0; indice < llamada.argumentos().size(); indice++) {
-                Expresion argumento = llamada.argumentos().get(indice);
+            for (int indice = 0; indice < argumentos(llamada).size(); indice++) {
+                ParserRuleContext argumento = argumentos(llamada).get(indice);
                 argumentos.add(tipo(tipoExpresion(argumento)) + " " + expresion(argumento));
             }
             String firma = funcion.variadica() ? " (" + parametros(funcion, false) + ")" : "";
@@ -270,11 +277,11 @@ public final class GeneradorLlvm {
             return "";
         }
 
-        private String llamadaRuntime(Llamada llamada) {
-            runtime.add(llamada.nombre());
-            String formato = expresion(llamada.argumentos().getFirst());
-            if (llamada.nombre().equals("scanf")) {
-                boolean caracter = ((LiteralCadena) llamada.argumentos().getFirst()).texto().equals("\"%c\"");
+        private String llamadaRuntime(CallFactorContext llamada) {
+            runtime.add(llamada.IDENTIFIER().getText());
+            String formato = expresion(argumentos(llamada).getFirst());
+            if (llamada.IDENTIFIER().getText().equals("scanf")) {
+                boolean caracter = expresionReal(argumentos(llamada).getFirst()).getText().equals("\"%c\"");
                 // %d de C recibe un puntero a i32; luego se reduce al int de Micro-C
                 String tipoLectura = caracter ? "i8" : "i32";
                 String direccion = "%lectura" + temporales++;
@@ -285,8 +292,8 @@ public final class GeneradorLlvm {
                 return caracter ? valor : temporal("trunc i32 " + valor + " to i16");
             }
             String argumentos = "ptr " + formato;
-            if (llamada.argumentos().size() == 2) {
-                Expresion argumento = llamada.argumentos().get(1);
+            if (argumentos(llamada).size() == 2) {
+                ParserRuleContext argumento = argumentos(llamada).get(1);
                 TipoMicroC tipoArgumento = tipoExpresion(argumento);
                 String promocion = tipoArgumento == TipoMicroC.CHAR ? "zext" : "sext";
                 argumentos += ", i32 " + temporal(promocion + " " + tipo(tipoArgumento) + " "
@@ -295,27 +302,27 @@ public final class GeneradorLlvm {
             return temporal("trunc i32 " + temporal("call i32 (ptr, ...) @printf(" + argumentos + ")") + " to i16");
         }
 
-        private TipoMicroC tipoExpresion(Expresion expresion) {
-            return switch (expresion) {
-                case LiteralCaracter caracter -> TipoMicroC.CHAR;
-                case LiteralCadena cadena -> TipoMicroC.CHAR_POINTER;
-                case Nombre variable -> tabla.bindingOf(variable).tipo();
-                case Llamada llamada -> {
+        private TipoMicroC tipoExpresion(ParserRuleContext expresion) {
+            return switch (expresionReal(expresion)) {
+                case CharacterFactorContext caracter -> TipoMicroC.CHAR;
+                case StringFactorContext cadena -> TipoMicroC.CHAR_POINTER;
+                case NameFactorContext variable -> tabla.bindingOf(variable).tipo();
+                case CallFactorContext llamada -> {
                     var funcion = (SimboloFuncion) tabla.bindingOf(llamada);
                     if (!funcion.definida() && funcion.nombre().equals("scanf")) {
-                        yield ((LiteralCadena) llamada.argumentos().getFirst()).texto().equals("\"%c\"")
+                        yield expresionReal(argumentos(llamada).getFirst()).getText().equals("\"%c\"")
                                 ? TipoMicroC.CHAR : TipoMicroC.INT;
                     }
                     if (!funcion.definida() && funcion.nombre().equals("printf")) yield TipoMicroC.INT;
                     yield funcion.tipo();
                 }
-                case Asignacion asignacion -> tabla.bindingOf(asignacion.destino()).tipo();
+                case ExpressionContext asignacion -> tabla.bindingOf(expresionReal(asignacion.izquierda)).tipo();
                 default -> TipoMicroC.INT;
             };
         }
 
-        private String cadena(LiteralCadena literal) {
-            String texto = literal.texto();
+        private String cadena(StringFactorContext literal) {
+            String texto = literal.getText();
             var contenido = new StringBuilder();
             for (int indice = 1; indice < texto.length() - 1; indice++) {
                 char letra = texto.charAt(indice);
@@ -334,11 +341,11 @@ public final class GeneradorLlvm {
             return direccion;
         }
 
-        private String binaria(Binaria binaria) {
-            String valorIzquierdo = expresion(binaria.izquierda());
-            String valorDerecho = expresion(binaria.derecha());
+        private String binaria(ParserRuleContext binaria) {
+            String valorIzquierdo = expresion(izquierda(binaria));
+            String valorDerecho = expresion(derecha(binaria));
             String operandos = "i16 " + valorIzquierdo + ", " + valorDerecho;
-            return switch (binaria.operador()) {
+            return switch (operador(binaria)) {
                 case "+" -> temporal("add " + operandos);
                 case "-" -> temporal("sub " + operandos);
                 case "*" -> temporal("mul " + operandos);
@@ -349,14 +356,14 @@ public final class GeneradorLlvm {
                     yield temporal("trunc i32 " + temporal("sdiv i32 " + izquierda + ", " + derecha) + " to i16");
                 }
                 default -> {
-                    String predicado = switch (binaria.operador()) {
+                    String predicado = switch (operador(binaria)) {
                         case "==" -> "eq";
                         case "!=" -> "ne";
                         case "<" -> "slt";
                         case "<=" -> "sle";
                         case ">" -> "sgt";
                         case ">=" -> "sge";
-                        default -> throw new IllegalArgumentException("operador desconocido: " + binaria.operador());
+                        default -> throw new IllegalArgumentException("operador desconocido: " + operador(binaria));
                     };
                     yield temporal("zext i1 " + temporal("icmp " + predicado + " " + operandos) + " to i16");
                 }

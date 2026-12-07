@@ -1,5 +1,101 @@
 grammar MicroC;
 
+@parser::header {
+import edu.unitec.microc.diagnostics.PosicionFuente;
+import edu.unitec.microc.diagnostics.RangoFuente;
+}
+
+@parser::members {
+    public static RangoFuente rango(ParserRuleContext nodo) {
+        Token inicio = nodo.getStart(), fin = nodo.getStop();
+        int longitud = fin.getType() == Token.EOF ? 0 : fin.getText().codePointCount(0, fin.getText().length());
+        return new RangoFuente(inicio.getInputStream().getSourceName(),
+                new PosicionFuente(inicio.getLine(), inicio.getCharPositionInLine() + 1, inicio.getStartIndex()),
+                new PosicionFuente(fin.getLine(), fin.getCharPositionInLine() + longitud + 1, fin.getStopIndex() + 1));
+    }
+
+    public static ParserRuleContext expresionReal(ParserRuleContext nodo) {
+        while (true) {
+            ParserRuleContext hijo = switch (nodo) {
+                case ExpressionContext x when x.derecha == null -> x.izquierda;
+                case EqualityExpressionContext x when x.relationalExpression().size() == 1 -> x.relationalExpression(0);
+                case RelationalExpressionContext x when x.additiveExpression().size() == 1 -> x.additiveExpression(0);
+                case BaseSumaContext x -> x.multiplicativeExpression();
+                case BaseProductoContext x -> x.factor();
+                case GroupedFactorContext x -> x.expression();
+                default -> null;
+            };
+            if (hijo == null) return nodo;
+            nodo = hijo;
+        }
+    }
+
+    public static ParserRuleContext izquierda(ParserRuleContext nodo) {
+        return switch (nodo) {
+            case SumaContext x -> x.izquierda;
+            case ProductoContext x -> x.izquierda;
+            case EqualityExpressionContext x -> x.relationalExpression(0);
+            case RelationalExpressionContext x -> x.additiveExpression(0);
+            default -> throw new IllegalArgumentException("se esperaba una operacion binaria");
+        };
+    }
+
+    public static ParserRuleContext derecha(ParserRuleContext nodo) {
+        return switch (nodo) {
+            case SumaContext x -> x.derecha;
+            case ProductoContext x -> x.derecha;
+            case EqualityExpressionContext x -> x.relationalExpression(1);
+            case RelationalExpressionContext x -> x.additiveExpression(1);
+            default -> throw new IllegalArgumentException("se esperaba una operacion binaria");
+        };
+    }
+
+    public static List<ExpressionContext> argumentos(CallFactorContext llamada) {
+        return llamada.arguments() == null ? List.of() : llamada.arguments().expression();
+    }
+
+    public static String nombre(ExternalDeclarationContext nodo) {
+        return nodo instanceof FunctionDefinitionContext x ? x.IDENTIFIER().getText()
+                : ((FunctionPrototypeContext) nodo).functionHeader().IDENTIFIER().getText();
+    }
+
+    public static String retorno(ExternalDeclarationContext nodo) {
+        return nodo instanceof FunctionDefinitionContext x ? x.returnType().getText()
+                : ((FunctionPrototypeContext) nodo).functionHeader().returnType().getText();
+    }
+
+    public static List<? extends ParserRuleContext> parametros(ExternalDeclarationContext nodo) {
+        return nodo instanceof FunctionDefinitionContext x ? x.definitionParameters().scalarParameter()
+                : ((FunctionPrototypeContext) nodo).functionHeader().parameters().parameter();
+    }
+
+    public static String nombreParametro(ParserRuleContext nodo) {
+        if (nodo instanceof ScalarParameterContext x) return x.IDENTIFIER().getText();
+        var parametro = (ParameterContext) nodo;
+        return parametro.scalarParameter() == null ? parametro.IDENTIFIER().getText()
+                : nombreParametro(parametro.scalarParameter());
+    }
+
+    public static String tipoParametro(ParserRuleContext nodo) {
+        if (nodo instanceof ScalarParameterContext x) return x.type().getText();
+        var parametro = (ParameterContext) nodo;
+        return parametro.scalarParameter() == null ? "char*" : tipoParametro(parametro.scalarParameter());
+    }
+
+    public static boolean variadica(ExternalDeclarationContext nodo) {
+        return nodo instanceof FunctionPrototypeContext x && x.functionHeader().parameters().ELLIPSIS() != null;
+    }
+
+    public static String operador(ParserRuleContext nodo) {
+        return nodo.getChild(nodo instanceof UnaryFactorContext ? 0 : 1).getText();
+    }
+
+    public static boolean esBinaria(ParserRuleContext nodo) {
+        return nodo instanceof SumaContext || nodo instanceof ProductoContext
+                || nodo instanceof EqualityExpressionContext || nodo instanceof RelationalExpressionContext;
+    }
+}
+
 compilationUnit
     : externalDeclaration+ EOF
     ;
@@ -35,9 +131,7 @@ statement
     | CONTINUE SEMICOLON                                         # continueStatement
     ;
 
-expression
-    : equalityExpression (ASSIGN equalityExpression)?
-    ;
+expression : izquierda=equalityExpression (ASSIGN derecha=equalityExpression)?;
 equalityExpression
     : relationalExpression ((EQUAL | NOT_EQUAL) relationalExpression)?
     ;
@@ -45,10 +139,12 @@ relationalExpression
     : additiveExpression ((LESS | LESS_EQUAL | GREATER | GREATER_EQUAL) additiveExpression)?
     ;
 additiveExpression
-    : multiplicativeExpression ((PLUS | MINUS) multiplicativeExpression)*
+    : izquierda=additiveExpression operador=(PLUS | MINUS) derecha=multiplicativeExpression # suma
+    | multiplicativeExpression # baseSuma
     ;
 multiplicativeExpression
-    : factor ((STAR | SLASH) factor)*
+    : izquierda=multiplicativeExpression operador=(STAR | SLASH) derecha=factor # producto
+    | factor # baseProducto
     ;
 factor
     : (PLUS | MINUS) factor                         # unaryFactor
