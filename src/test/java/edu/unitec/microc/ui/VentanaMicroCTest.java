@@ -5,13 +5,16 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.swing.*;
 import java.awt.*;
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -24,8 +27,15 @@ class VentanaMicroCTest {
     @Test
     void ejecutaLlvmRealDesdeLaVentanaCuandoEstaConfigurado() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
-        assumeTrue(System.getenv("MICROC_LLI") != null
-                        || Files.isRegularFile(Path.of(".idea", "microc-llvm", "ejecutar.py")),
+        String rutaLli = System.getenv("MICROC_LLI");
+        String path = System.getenv("PATH");
+        assumeTrue((rutaLli != null && !rutaLli.isBlank())
+                        || Files.isRegularFile(Path.of(".idea", "microc-lli", "lli.exe"))
+                        || (path != null && Arrays.stream(path.split(Pattern.quote(File.pathSeparator)))
+                                .anyMatch(ruta -> Files.isExecutable(Path.of(ruta, "lli"))
+                                        || Files.isExecutable(Path.of(ruta, "lli.exe"))))
+                        || (Files.isRegularFile(Path.of(".idea", "microc-llvm", "ejecutar.py"))
+                                && Files.isRegularFile(Path.of(".idea", "microc-llvm", "python.txt"))),
                 "se necesita un ejecutor LLVM para la prueba de integración");
         var ventana = enEdt(() -> {
             VentanaMicroC.instalarNimbus();

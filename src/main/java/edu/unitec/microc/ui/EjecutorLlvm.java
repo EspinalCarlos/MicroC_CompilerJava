@@ -47,21 +47,37 @@ final class EjecutorLlvm {
 
     private static Process iniciar(Path llvm, Path entrada, Path salida, Path errores) throws IOException {
         String interprete = System.getenv("MICROC_LLI");
-        List<String> comando;
-        if (interprete != null && !interprete.isBlank()) {
-            comando = List.of(interprete, llvm.toString());
-        } else {
-            Path local = Path.of(".idea", "microc-llvm").toAbsolutePath();
-            Path script = local.resolve("ejecutar.py");
-            Path configuracion = local.resolve("python.txt");
-            comando = Files.isRegularFile(script) && Files.isRegularFile(configuracion)
-                    ? List.of(Files.readString(configuracion).strip(), script.toString(), llvm.toString())
-                    : List.of("lli", llvm.toString());
-        }
+        Path configuracionLocal = Path.of(".idea").toAbsolutePath();
+        var proceso = new ProcessBuilder().redirectInput(entrada.toFile())
+                .redirectOutput(salida.toFile()).redirectError(errores.toFile());
+        boolean rutaConfigurada = interprete != null && !interprete.isBlank();
+        String ejecutable = rutaConfigurada ? interprete : "lli";
         try {
-            return new ProcessBuilder(comando).redirectInput(entrada.toFile())
-                    .redirectOutput(salida.toFile()).redirectError(errores.toFile()).start();
+            return proceso.command(List.of(ejecutable, llvm.toString())).start();
         } catch (IOException excepcion) {
+            if (rutaConfigurada) {
+                throw new IOException("No se pudo iniciar lli con la ruta definida en MICROC_LLI.", excepcion);
+            }
+            Path lliLocal = configuracionLocal.resolve("microc-lli").resolve("lli.exe");
+            if (Files.isRegularFile(lliLocal)) {
+                try {
+                    return proceso.command(lliLocal.toString(), llvm.toString()).start();
+                } catch (IOException errorLocal) {
+                    excepcion.addSuppressed(errorLocal);
+                }
+            }
+            Path respaldo = configuracionLocal.resolve("microc-llvm");
+            Path script = respaldo.resolve("ejecutar.py");
+            Path configuracion = respaldo.resolve("python.txt");
+            if (Files.isRegularFile(script) && Files.isRegularFile(configuracion)) {
+                try {
+                    String python = Files.readString(configuracion).strip();
+                    return proceso.command(List.of(python, script.toString(), llvm.toString())).start();
+                } catch (IOException errorRespaldo) {
+                    errorRespaldo.addSuppressed(excepcion);
+                    throw new IOException("No se pudo iniciar lli ni el respaldo local de LLVM.", errorRespaldo);
+                }
+            }
             throw new IOException("No se pudo iniciar LLVM. Agrega lli al PATH o define MICROC_LLI con su ruta.", excepcion);
         }
     }
