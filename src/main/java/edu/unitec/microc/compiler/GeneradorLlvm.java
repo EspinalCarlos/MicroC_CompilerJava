@@ -16,10 +16,6 @@ import java.util.List;
 
 public final class GeneradorLlvm {
     public String generar(ResultadoCompilacion programa) {
-        return generar(programa, true);
-    }
-
-    public String generar(ResultadoCompilacion programa, boolean plegarConstantes) {
         var modulo = new StringBuilder();
         var cadenas = new StringBuilder();
         var declaradas = new HashSet<String>();
@@ -36,7 +32,7 @@ public final class GeneradorLlvm {
                         modulo.append(firma);
                     }
                 } else {
-                    modulo.append(new FuncionLlvm(tabla, cadenas, runtime, plegarConstantes).generar(funcion, simbolo));
+                    modulo.append(new FuncionLlvm(tabla, cadenas, runtime).generar(funcion, simbolo));
                 }
             } else {
                 for (var identificador : ((GlobalVariableContext) declaracion).variableDeclaration().IDENTIFIER()) {
@@ -93,7 +89,6 @@ public final class GeneradorLlvm {
         private final StringBuilder cadenas;
         private final TablaSimbolos tabla;
         private final java.util.Set<String> runtime;
-        private final boolean plegarConstantes;
         private final IdentityHashMap<Simbolo, String> locales = new IdentityHashMap<>();
         private final ArrayDeque<DestinosCiclo> ciclos = new ArrayDeque<>();
         private int temporales;
@@ -103,10 +98,9 @@ public final class GeneradorLlvm {
 
         private record DestinosCiclo(String condicion, String salida) {}
 
-        FuncionLlvm(TablaSimbolos tabla, StringBuilder cadenas, java.util.Set<String> runtime, boolean plegarConstantes) {
+        FuncionLlvm(TablaSimbolos tabla, StringBuilder cadenas, java.util.Set<String> runtime) {
             this.tabla = tabla;
             this.cadenas = cadenas;
-            this.plegarConstantes = plegarConstantes;
             this.runtime = runtime;
         }
 
@@ -221,7 +215,7 @@ public final class GeneradorLlvm {
 
         private String expresion(ParserRuleContext expresion) {
             expresion = expresionReal(expresion);
-            if (plegarConstantes && (esBinaria(expresion) || expresion instanceof UnaryFactorContext)) {
+            if (esBinaria(expresion) || expresion instanceof UnaryFactorContext) {
                 Short constante = PlegadoConstantes.evaluar(expresion);
                 if (constante != null) return constante.toString();
             }

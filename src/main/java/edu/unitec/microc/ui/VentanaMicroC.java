@@ -38,7 +38,6 @@ public final class VentanaMicroC extends JFrame {
     };
     private final JButton compilar = new JButton("Compilar");
     private final JButton ejecutar = new JButton("▶ Ejecutar");
-    private final JCheckBox plegar = new JCheckBox("Plegar constantes", true);
     private final JLabel archivo = new JLabel("Sin archivo");
     private final JMenuItem abrir = new JMenuItem("Abrir archivo…");
     private final JMenuItem exportar = new JMenuItem("Exportar LLVM…");
@@ -91,7 +90,6 @@ public final class VentanaMicroC extends JFrame {
 
         var codigo = new JScrollPane(editor);
         var controles = new JPanel(new FlowLayout(FlowLayout.TRAILING, 8, 0));
-        controles.add(plegar);
         controles.add(compilar);
         controles.add(ejecutar);
         var cabecera = new JPanel(new BorderLayout(10, 0));
@@ -181,7 +179,7 @@ public final class VentanaMicroC extends JFrame {
         }
     }
 
-    private record Fuente(String codigo, Path ruta, boolean optimizar) {
+    private record Fuente(String codigo, Path ruta) {
         String nombre() {
             return ruta == null ? "editor.mc" : ruta.getFileName().toString();
         }
@@ -246,7 +244,7 @@ public final class VentanaMicroC extends JFrame {
     }
 
     private void compilarActionPerformed(boolean ejecutarDespues) {
-        var fuente = new Fuente(editor.getText(), rutaFuente, plegar.isSelected());
+        var fuente = new Fuente(editor.getText(), rutaFuente);
         String datos = entrada.getText();
         habilitarAcciones(false);
         vistas.setSelectedIndex(0);
@@ -264,7 +262,7 @@ public final class VentanaMicroC extends JFrame {
         new SwingWorker<VistasCompiladas, Void>() {
             @Override protected VistasCompiladas doInBackground() {
                 var programa = new CompiladorMicroC().compile(fuente.codigo(), fuente.nombre());
-                String modulo = new GeneradorLlvm().generar(programa, fuente.optimizar());
+                String modulo = new GeneradorLlvm().generar(programa);
                 String arbol = VistaAst.texto(VistaAst.arbol(programa.arbol()));
                 String errorGuardado = guardarLlvmJuntoALaFuente(fuente, modulo);
                 return new VistasCompiladas(fuente, modulo, arbol, programa, errorGuardado);

@@ -88,9 +88,10 @@ class VentanaMicroCTest {
                 assertFalse(SwingUtilities.isEventDispatchThread());
                 assertTrue(llvm.contains("@printf"));
                 int intento = ejecuciones.incrementAndGet();
-                assertEquals(intento == 2, llvm.contains("mul i16 3, 4"));
+                int esperado = intento == 1 ? 14 : 17;
+                assertTrue(llvm.contains("store i16 " + esperado + ","));
                 assertEquals(intento == 1 ? "" : "7\n", entrada);
-                return "14\nCódigo de salida: 0\n";
+                return esperado + "\nCódigo de salida: 0\n";
             });
             marco.cargar(fuente);
             marco.addNotify();
@@ -116,6 +117,8 @@ class VentanaMicroCTest {
                 assertEquals(1, vistas.getSelectedIndex());
                 assertTrue(texto(vistas, 0).contains("Compilación exitosa"));
                 assertTrue(texto(vistas, 1).contains("define i32 @main"));
+                assertTrue(texto(vistas, 1).contains("store i16 14,"));
+                assertTrue(componentes(ventana, JCheckBox.class).isEmpty());
                 assertTrue(texto(vistas, 2).contains("multiplicativeExpression"));
                 assertTrue(texto(vistas, 2).contains("├── "));
                 assertTrue(texto(vistas, 2).contains("└── "));
@@ -142,7 +145,9 @@ class VentanaMicroCTest {
                 assertEquals(1, ejecuciones.get());
                 assertEquals(0, vistas.getSelectedIndex());
                 assertTrue(texto(vistas, 0).startsWith("14"), texto(vistas, 0));
-                componentes(ventana, JCheckBox.class).getFirst().setSelected(false);
+                var editor = componentes(ventana, JTextArea.class).stream()
+                        .filter(area -> area.getText().startsWith("int doble")).findFirst().orElseThrow();
+                editor.setText(editor.getText().replace("2 + 3 * 4", "2 + 3 * 5"));
                 componentes(ventana, JTextArea.class).stream()
                         .filter(area -> "entradaEstandar".equals(area.getName()))
                         .findFirst().orElseThrow().setText("7\n");
@@ -151,12 +156,12 @@ class VentanaMicroCTest {
             });
             esperar(ejecutar);
             String llvmActualizado = Files.readString(archivoLlvm);
-            assertTrue(llvmActualizado.contains("mul i16 3, 4"));
+            assertTrue(llvmActualizado.contains("store i16 17,"));
             enEdt(() -> {
                 var vistas = componentes(ventana, JTabbedPane.class).getFirst();
                 assertEquals(2, ejecuciones.get());
-                assertTrue(texto(vistas, 0).startsWith("14"), texto(vistas, 0));
-                assertTrue(texto(vistas, 1).contains("mul i16 3, 4"));
+                assertTrue(texto(vistas, 0).startsWith("17"), texto(vistas, 0));
+                assertEquals(llvmActualizado, texto(vistas, 1));
                 componentes(ventana, JTextArea.class).stream()
                         .filter(area -> area.getText().startsWith("int doble"))
                         .findFirst().orElseThrow().setText("int main(void) { return 'x'; }");
